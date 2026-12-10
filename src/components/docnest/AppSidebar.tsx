@@ -1,6 +1,7 @@
 "use client";
 
 import type { UserPublic } from "@/lib/api/types";
+import { Avatar } from "@/components/ui/Avatar";
 import { clearMockLoggedIn } from "@/lib/mock/auth-client";
 import { cn } from "@/lib/utils";
 import {
@@ -64,10 +65,12 @@ export function AppSidebar({ user }: { user: UserPublic }) {
         })}
       </nav>
       <div className="border-t border-sidebar-border p-4">
-        <p className="truncate text-sm font-medium text-foreground">
-          {user.name}
-        </p>
-        <p className="truncate text-xs text-muted">{user.email}</p>
+        <div className="flex min-w-0 items-center gap-3">
+          <Avatar name={user.name} size="md" />
+          <p className="truncate text-sm font-medium text-foreground">
+            {user.name}
+          </p>
+        </div>
         <button
           type="button"
           onClick={logout}

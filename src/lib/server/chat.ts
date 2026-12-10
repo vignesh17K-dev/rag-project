@@ -31,7 +31,7 @@ export function resolveChatBlockReason(
   documents: StoredDocument[]
 ): string | null {
   if (documents.length === 0) {
-    return "Select ready documents on the Documents page to start chatting.";
+    return "Select or upload documents to start chatting.";
   }
   const notReady = documents.find((d) => d.status !== "ready");
   if (notReady) {

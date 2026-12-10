@@ -1,14 +1,19 @@
 "use client";
 
+import { ChatDocumentSelectModal } from "@/components/docnest/ChatDocumentSelectModal";
+import { UploadModal } from "@/components/docnest/UploadModal";
+import { Button } from "@/components/ui/Button";
 import type {
   ChatDocumentMeta,
   ChatMessage,
   ChatMessagesResponse,
+  DocumentSummary,
   SourceCitation,
 } from "@/lib/api/types";
 import { ApiError, apiClient } from "@/lib/api/client";
 import {
   IconFileText,
+  IconHelpCircle,
   IconMessages,
   IconPaperclip,
   IconSend,
@@ -17,7 +22,6 @@ import {
   IconUser,
   IconX,
 } from "@tabler/icons-react";
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 function formatMessageTime(iso: string): string {
@@ -27,38 +31,38 @@ function formatMessageTime(iso: string): string {
   });
 }
 
+function hasConversation(messages: ChatMessage[]): boolean {
+  return messages.some((m) => m.role === "user" || m.role === "assistant");
+}
+
 export function ChatView() {
   const [data, setData] = useState<ChatMessagesResponse | null>(null);
+  const [libraryDocs, setLibraryDocs] = useState<DocumentSummary[]>([]);
   const [question, setQuestion] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedSource, setSelectedSource] = useState<SourceCitation | null>(
     null
   );
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [selectOpen, setSelectOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const res = await apiClient.get<ChatMessagesResponse>(
-        "/api/chat/messages"
-      );
-      setData(res);
-      setError(null);
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Failed to load chat.");
-    }
+  const loadAll = useCallback(async () => {
+    const [chatRes, docsRes] = await Promise.all([
+      apiClient.get<ChatMessagesResponse>("/api/chat/messages"),
+      apiClient.get<{ documents: DocumentSummary[] }>("/api/documents"),
+    ]);
+    setData(chatRes);
+    setLibraryDocs(docsRes.documents);
+    setError(null);
   }, []);
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const res = await apiClient.get<ChatMessagesResponse>(
-          "/api/chat/messages"
-        );
-        if (!active) return;
-        setData(res);
-        setError(null);
+        await loadAll();
       } catch (e) {
         if (!active) return;
         setError(e instanceof ApiError ? e.message : "Failed to load chat.");
@@ -67,21 +71,67 @@ export function ChatView() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [loadAll]);
 
   useEffect(() => {
-    if (!data?.documents?.length) return;
-    const busy = data.documents.some(
+    const busySelected =
+      data?.documents?.some(
+        (d) => d.status === "processing" || d.status === "updating"
+      ) ?? false;
+    const busyLibrary = libraryDocs.some(
       (d) => d.status === "processing" || d.status === "updating"
     );
-    if (!busy) return;
-    const timer = setInterval(load, 2000);
+    if (!busySelected && !busyLibrary) return;
+    const timer = setInterval(() => {
+      loadAll().catch(() => { });
+    }, 2000);
     return () => clearInterval(timer);
-  }, [data?.documents, load]);
+  }, [data?.documents, libraryDocs, loadAll]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [data?.messages, sending]);
+
+  async function uploadFilesReturnIds(files: File[]): Promise<string[]> {
+    const ids: string[] = [];
+    for (const file of files) {
+      const form = new FormData();
+      form.set("file", file);
+      const res = await apiClient.postForm<{ document: { id: string } }>(
+        "/api/documents",
+        form
+      );
+      ids.push(res.document.id);
+    }
+    return ids;
+  }
+
+  async function applySelection(documentIds: string[]) {
+    await apiClient.put("/api/chat/selection", { documentIds });
+    await loadAll();
+  }
+
+  async function handleUploadFromEmpty(files: File[]) {
+    const newIds = await uploadFilesReturnIds(files);
+    const existing = data?.documents.map((d) => d.id) ?? [];
+    await applySelection([...existing, ...newIds]);
+    setUploadOpen(false);
+  }
+
+  async function handleSelectConfirm(documentIds: string[]) {
+    await applySelection(documentIds);
+    setSelectOpen(false);
+  }
+
+  async function handleUploadInSelectModal(files: File[]): Promise<string[]> {
+    return uploadFilesReturnIds(files);
+  }
+
+  async function removeDocumentFromChat(documentId: string) {
+    const next =
+      data?.documents.filter((d) => d.id !== documentId).map((d) => d.id) ?? [];
+    await applySelection(next);
+  }
 
   async function send() {
     const trimmed = question.trim();
@@ -91,7 +141,7 @@ export function ChatView() {
     try {
       await apiClient.post("/api/chat/messages", { question: trimmed });
       setQuestion("");
-      await load();
+      await loadAll();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not send question.");
     } finally {
@@ -101,27 +151,43 @@ export function ChatView() {
 
   const selectedDocs = data?.documents ?? [];
   const hasSelection = selectedDocs.length > 0;
-  const showEmptyNoDoc = !hasSelection;
+  const libraryEmpty = libraryDocs.length === 0;
   const blocked = data?.chatBlocked ?? true;
-  const hasThreadMessages = (data?.messages.length ?? 0) > 0;
+  const conversationStarted = data ? hasConversation(data.messages) : false;
   const anyUpdating = selectedDocs.some((d) => d.status === "updating");
+
+  const showUploadSelectButton = !libraryEmpty;
 
   return (
     <main className="flex min-h-full flex-1 bg-background">
       <section className="flex min-w-0 flex-1 flex-col">
-        <header className="px-6 pb-2 pt-8 md:px-10">
+        <header className="flex flex-col gap-3 px-6 pb-2 pt-8 sm:flex-row sm:items-center sm:justify-between md:px-10">
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             Your chats
           </h1>
+          {showUploadSelectButton ? (
+            <Button
+              type="button"
+              variant="secondary"
+              className="shrink-0"
+              onClick={() => setSelectOpen(true)}
+            >
+              <IconUpload className="h-4 w-4" stroke={1.75} />
+              Upload / select document
+            </Button>
+          ) : null}
         </header>
 
-        {showEmptyNoDoc ? (
-          <EmptyChatsState />
+        {libraryEmpty && !hasSelection ? (
+          <EmptyChatsState onUploadClick={() => setUploadOpen(true)} />
+        ) : !hasSelection ? (
+          <NoSelectionState onSelectClick={() => setSelectOpen(true)} />
         ) : (
           <>
-            {selectedDocs.length > 0 ? (
-              <DocumentChipBar documents={selectedDocs} />
-            ) : null}
+            <DocumentChipBar
+              documents={selectedDocs}
+              onRemove={removeDocumentFromChat}
+            />
 
             {anyUpdating ? (
               <div className="mx-6 mt-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 md:mx-10">
@@ -139,12 +205,10 @@ export function ChatView() {
             <div className="flex-1 overflow-y-auto px-6 py-6 md:px-10">
               {!data ? (
                 <p className="text-sm text-muted">Loading conversation…</p>
-              ) : !hasThreadMessages ? (
-                <div className="flex h-full min-h-[240px] flex-col items-center justify-center text-center">
-                  <p className="max-w-sm text-sm text-muted">
-                    Ask a question about your document to start the conversation.
-                  </p>
-                </div>
+              ) : !conversationStarted ? (
+                <AskDocumentsEmptyState
+                  onSuggestion={(text) => setQuestion(text)}
+                />
               ) : (
                 <div className="mx-auto flex max-w-3xl flex-col gap-8">
                   {data.messages.map((message) => (
@@ -165,6 +229,7 @@ export function ChatView() {
               onSubmit={send}
               disabled={blocked || sending}
               blockReason={blocked ? data?.blockReason : null}
+              onAttachClick={() => setSelectOpen(true)}
             />
           </>
         )}
@@ -186,14 +251,34 @@ export function ChatView() {
           <SourcePanel source={selectedSource} />
         </aside>
       ) : null}
+
+      {uploadOpen ? (
+        <UploadModal
+          open
+          title="Upload document"
+          mode="upload"
+          onClose={() => setUploadOpen(false)}
+          onUpload={handleUploadFromEmpty}
+        />
+      ) : null}
+
+      {selectOpen ? (
+        <ChatDocumentSelectModal
+          key={selectedDocs.map((d) => d.id).join(",") || "new"}
+          onClose={() => setSelectOpen(false)}
+          onConfirm={handleSelectConfirm}
+          initialSelectedIds={selectedDocs.map((d) => d.id)}
+          onUploadFiles={handleUploadInSelectModal}
+        />
+      ) : null}
     </main>
   );
 }
 
-function EmptyChatsState() {
+function EmptyChatsState({ onUploadClick }: { onUploadClick: () => void }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-6 pb-20 pt-8">
-      <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-violet-50 text-primary">
+      <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-primary text-primary-foreground rounded-full ">
         <IconMessages className="h-10 w-10" stroke={1.5} />
       </div>
       <h2 className="mt-6 text-lg font-semibold text-foreground">
@@ -202,18 +287,88 @@ function EmptyChatsState() {
       <p className="mt-2 text-sm text-muted">
         Upload a document to start chatting.
       </p>
-      <Link
-        href="/documents"
-        className="mt-6 inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary-hover"
-      >
+      <Button type="button" className="mt-6" onClick={onUploadClick}>
         <IconUpload className="h-4 w-4" stroke={1.75} />
         Upload document
-      </Link>
+      </Button>
     </div>
   );
 }
 
-function DocumentChipBar({ documents }: { documents: ChatDocumentMeta[] }) {
+function NoSelectionState({ onSelectClick }: { onSelectClick: () => void }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center px-6 pb-20 pt-8">
+      <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-primary text-primary-foreground rounded-full ">
+        <IconMessages className="h-10 w-10" stroke={1.5} />
+      </div>
+      <h2 className="mt-6 text-lg font-semibold text-foreground">
+        No documents selected
+      </h2>
+      <p className="mt-2 max-w-sm text-center text-sm text-muted">
+        Choose documents from your library or upload new ones for this chat.
+      </p>
+      <Button type="button" className="mt-6" onClick={onSelectClick}>
+        <IconUpload className="h-4 w-4" stroke={1.75} />
+        Upload / select document
+      </Button>
+    </div>
+  );
+}
+
+function AskDocumentsEmptyState({
+  onSuggestion,
+}: {
+  onSuggestion: (text: string) => void;
+}) {
+  const suggestions = [
+    {
+      icon: IconFileText,
+      text: "Summarize the key points",
+    },
+    {
+      icon: IconHelpCircle,
+      text: "What are the main conditions?",
+    },
+  ];
+
+  return (
+    <div className="flex min-h-[280px] flex-col items-center justify-center py-8 text-center">
+      <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+        <IconSparkles className="h-7 w-7" stroke={1.5} />
+      </div>
+      <h2 className="mt-6 text-xl font-semibold text-foreground">
+        Ask about your documents
+      </h2>
+      <p className="mt-2 max-w-md text-sm text-muted">
+        Get answers, summaries, and insights from the selected documents.
+      </p>
+      <div className="mt-8 flex w-full max-w-lg flex-col gap-3 sm:flex-row">
+        {suggestions.map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.text}
+              type="button"
+              onClick={() => onSuggestion(item.text)}
+              className="flex flex-1 items-center gap-3 rounded-xl border border-sidebar-border bg-card px-4 py-3 text-left text-sm shadow-sm transition-colors hover:bg-gray-50"
+            >
+              <Icon className="h-5 w-5 shrink-0 text-primary" stroke={1.75} />
+              <span className="font-medium text-foreground">{item.text}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function DocumentChipBar({
+  documents,
+  onRemove,
+}: {
+  documents: ChatDocumentMeta[];
+  onRemove: (id: string) => void;
+}) {
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-sidebar-border px-6 py-3 md:px-10">
       {documents.map((doc) => (
@@ -233,13 +388,14 @@ function DocumentChipBar({ documents }: { documents: ChatDocumentMeta[] }) {
               {doc.status}
             </span>
           ) : null}
-          <Link
-            href="/documents"
+          <button
+            type="button"
             className="ml-1 rounded-full p-1 text-muted hover:bg-gray-100 hover:text-foreground"
-            aria-label={`Manage ${doc.originalName}`}
+            aria-label={`Remove ${doc.originalName} from chat`}
+            onClick={() => onRemove(doc.id)}
           >
             <IconX className="h-3.5 w-3.5" stroke={1.75} />
-          </Link>
+          </button>
         </div>
       ))}
     </div>
@@ -252,12 +408,14 @@ function ChatComposer({
   onSubmit,
   disabled,
   blockReason,
+  onAttachClick,
 }: {
   value: string;
   onChange: (v: string) => void;
   onSubmit: () => void;
   disabled: boolean;
   blockReason: string | null | undefined;
+  onAttachClick: () => void;
 }) {
   return (
     <div className="border-t border-sidebar-border bg-card px-6 py-4 md:px-10">
@@ -271,14 +429,15 @@ function ChatComposer({
           onSubmit();
         }}
       >
-        <Link
-          href="/documents"
+        <button
+          type="button"
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-gray-50 hover:text-foreground"
-          aria-label="Attach document"
-          title="Manage documents"
+          aria-label="Select documents"
+          title="Select documents"
+          onClick={onAttachClick}
         >
           <IconPaperclip className="h-5 w-5" stroke={1.75} />
-        </Link>
+        </button>
         <input
           className="min-w-0 flex-1 bg-transparent px-1 py-2 text-sm placeholder:text-muted focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
           placeholder="Ask a question about your documents..."
@@ -358,7 +517,10 @@ function MessageRow({
                   onClick={() => onSourceClick(source)}
                   className="inline-flex items-center gap-2 rounded-lg border border-sidebar-border bg-card px-3 py-2 text-left text-xs shadow-sm transition-colors hover:bg-gray-50"
                 >
-                  <IconFileText className="h-3.5 w-3.5 shrink-0 text-primary" stroke={1.75} />
+                  <IconFileText
+                    className="h-3.5 w-3.5 shrink-0 text-primary"
+                    stroke={1.75}
+                  />
                   <span className="font-medium text-foreground">
                     {source.documentName}
                   </span>

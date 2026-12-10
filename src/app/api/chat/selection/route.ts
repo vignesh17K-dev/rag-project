@@ -22,9 +22,9 @@ export async function PUT(req: Request) {
       if (!doc) {
         return errorResponse(`Document not found: ${id}`, 404);
       }
-      if (doc.status !== "ready") {
+      if (doc.status === "failed") {
         return errorResponse(
-          `Only ready documents can be selected for chat: ${doc.originalName}`,
+          `Failed documents cannot be selected for chat: ${doc.originalName}`,
           400
         );
       }
