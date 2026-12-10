@@ -1,36 +1,65 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# DocNest (frontend MVP)
 
-## Getting Started
+Icons: [Tabler Icons](https://tabler.io/icons) via `@tabler/icons-react`.
 
-First, run the development server:
+Private “chat with your document” UI built with **Next.js App Router**, **Tailwind CSS**, and **TypeScript**. This milestone is **frontend-only**: mock `/api/*` Route Handlers and an **in-memory store** implement the same JSON shapes as the [implementation brief](docs/DocNest_Cursor_Phased_Plan.md), so you can later point the client at a real Express API without rewriting the UI.
+
+## Product rules (MVP)
+
+- One user → **one chat** (many turns); **multiple documents** in the library.
+- Select **ready** documents on the Documents table, then **Chat with selected**.
+- No chat list or multi-thread UI (see `docs/designs/` mockups).
+- Mock answers use keyword/heuristic matching against fixture excerpts and uploaded TXT content—not real RAG.
+
+## Auth (mock)
+
+Signup/sign-in **do not call a real auth backend**. Submitting the form sets a `docnest_mock_auth` cookie and signs you in as the user in `src/lib/mock/user.ts`. Document/chat mock APIs run as that same user. Routes under `src/app/api/auth/login|signup|logout` return `501` (disabled).
+
+## Run locally
 
 ```bash
+npm install
+cp .env.example .env.local   # optional; SESSION_SECRET placeholder
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Environment variables
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variable | Purpose |
+| --- | --- |
+| `SESSION_SECRET` | Documented for future signed sessions (mock uses opaque in-memory session IDs today). |
+| `NEXT_PUBLIC_API_URL` | When set, `apiClient` calls an external API origin instead of same-origin handlers. |
 
-## Learn More
+## Architecture
 
-To learn more about Next.js, take a look at the following resources:
+```text
+src/app/(auth)     Sign-in / sign-up
+src/app/(app)      Protected shell (Documents, Chat)
+src/app/api        Mock Route Handlers
+src/lib/api        Shared types + apiClient (credentials: include)
+src/lib/server     In-memory store, session cookies, mock RAG
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+**Swap to Express later:** set `NEXT_PUBLIC_API_URL`, implement the same routes/types on the backend, then remove or gate `src/app/api/**` and `src/lib/server/store.ts`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Mock limitations
 
-## Deploy on Vercel
+- Data resets when the dev server restarts.
+- PDF text is **simulated** (not parsed); TXT files use real file text.
+- `POST /api/documents/:id/retry` is a mock-only helper to re-run failed processing.
+- No file download endpoint (`GET .../file`) in this MVP.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Manual test checklist
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. **Auth:** Sign up, refresh (stay signed in), log out (blocked from `/documents`).
+2. **Upload:** Valid PDF/TXT; reject >10 MB or wrong type; filename containing `fail` forces failed status.
+3. **Isolation:** Second browser account cannot read another user’s document ID.
+4. **Chat:** Ask about “refund” → cited answer; nonsense → insufficient information.
+5. **Replace:** Upload replacement → banner “Updating…”, version divider, refund window changes (30 → 15 days in fixtures).
+6. **Delete:** Confirm → system message, composer disabled, prior assistant sources removed from API.
+
+## Design references
+
+Mock screenshots live under `docs/designs/`. The MVP uses a single document card and single `/chat` route (not the multi-chat screens in `04_document_selection.png`).
