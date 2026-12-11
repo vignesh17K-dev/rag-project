@@ -2,6 +2,7 @@
 
 This document tracks **what DocNest is today** and what remains. It supersedes the earlier “single chat / one document first” milestone narrative. For endpoint details see:
 
+- [System & flow diagrams](DocNest_Flow_Diagram.md) (FE tabs, BE routes, RAG)
 - [Auth API Contract](contracts/DocNest_Auth_API_Contract.md)
 - [Chat API Contract](contracts/DocNest_Chat_API_Contract.md)
 - [Document API Contract](contracts/DocNest_Document_API_Contract.md) (partly aspirational; note gaps below)
