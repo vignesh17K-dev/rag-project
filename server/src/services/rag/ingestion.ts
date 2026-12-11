@@ -184,5 +184,6 @@ export async function ingestDocument(args: {
   });
 
   console.log("documents ingested successfully");
+  console.log(chunks.length, 'chunks length');
   return chunks.length;
 }

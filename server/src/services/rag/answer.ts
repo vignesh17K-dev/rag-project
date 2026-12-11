@@ -20,11 +20,59 @@ export type AnswerResult = {
 const NO_CONTEXT_ANSWER =
   "I couldn't find relevant content in the selected documents for that question.";
 
+const ACK_ANSWER = "You're welcome! Ask another question anytime.";
+
+// adding this cause using an weak model
+const ACK_WORDS = new Set([
+  "ok",
+  "okay",
+  "k",
+  "thanks",
+  "thank",
+  "you",
+  "thx",
+  "ty",
+  "got",
+  "it",
+  "cool",
+  "great",
+  "nice",
+  "perfect",
+  "awesome",
+  "sounds",
+  "good",
+  "all",
+  "appreciate",
+  "cheers",
+  "bye",
+  "goodbye",
+  "see",
+  "np",
+  "no",
+  "problem",
+  "sure",
+  "yep",
+  "yeah",
+  "yes",
+  "alright",
+  "much",
+]);
+
 const SYSTEM_PROMPT = [
   "You are DocNest, a helpful assistant that answers questions using the provided document context and prior conversation.",
   "Prefer the document context for factual claims. If the context does not contain enough information, say you do not know based on the selected documents.",
   "Be concise and clear. Do not invent facts that are not in the context.",
+  "Answer only the latest user question. Do not repeat or restate your previous reply unless the user asks you to.",
+  "If the user only acknowledges (e.g. thanks, okay) without a new question, reply briefly and do not re-answer earlier questions.",
 ].join(" ");
+
+export function isConversationalAck(question: string): boolean {
+  const normalized = question.trim().toLowerCase().replace(/[.!,?]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!normalized || normalized.length > 80) return false;
+  const words = normalized.split(" ");
+  if (words.length === 0 || words.length > 6) return false;
+  return words.every((w) => ACK_WORDS.has(w));
+}
 
 function metaString(meta: Record<string, unknown>, key: string): string {
   const value = meta[key];
@@ -114,6 +162,10 @@ async function prepareAnswer(args: {
   history?: ChatHistoryTurn[];
   config: AppConfig;
 }) {
+  if (isConversationalAck(args.question)) {
+    return { kind: "ack" as const, answer: ACK_ANSWER };
+  }
+
   const history = args.history ?? [];
   const chunks = await retrieve({
     query: args.question,
@@ -145,6 +197,9 @@ export async function answerQuestion(args: {
   config: AppConfig;
 }): Promise<AnswerResult> {
   const prepared = await prepareAnswer(args);
+  if (prepared.kind === "ack") {
+    return { answer: prepared.answer };
+  }
   if (prepared.kind === "empty") {
     return { answer: NO_CONTEXT_ANSWER };
   }
@@ -157,7 +212,7 @@ export async function answerQuestion(args: {
 
 /**
  * Yields text tokens from ChatOllama. If no context is found, yields the
- * fixed no-context answer once.
+ * fixed no-context answer once. Acknowledgments skip retrieval.
  */
 export async function* streamAnswer(args: {
   question: string;
@@ -167,6 +222,10 @@ export async function* streamAnswer(args: {
   config: AppConfig;
 }): AsyncGenerator<string, string, void> {
   const prepared = await prepareAnswer(args);
+  if (prepared.kind === "ack") {
+    yield prepared.answer;
+    return prepared.answer;
+  }
   if (prepared.kind === "empty") {
     yield NO_CONTEXT_ANSWER;
     return NO_CONTEXT_ANSWER;

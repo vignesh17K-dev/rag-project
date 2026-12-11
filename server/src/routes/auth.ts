@@ -15,12 +15,10 @@ export function createAuthRouter(config: AppConfig): Router {
     message: { error: "Too many attempts. Try again later." },
   });
 
-  router.use(authLimiter);
-
   router.route("/auth/me").get(userController.me);
-  router.route("/auth/signup").post(userController.signup);
-  router.route("/auth/login").post(userController.login);
   router.route("/auth/logout").post(userController.logout);
+  router.route("/auth/signup").post(authLimiter, userController.signup);
+  router.route("/auth/login").post(authLimiter, userController.login);
 
   return router;
 }

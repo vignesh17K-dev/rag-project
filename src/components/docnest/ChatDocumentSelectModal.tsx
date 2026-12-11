@@ -75,13 +75,8 @@ export function ChatDocumentSelectModal({
   }
 
   async function handleUpload(files: File[]) {
-    const newIds = await onUploadFiles(files);
+    await onUploadFiles(files);
     await loadDocs();
-    setSelected((prev) => {
-      const next = new Set(prev);
-      for (const id of newIds) next.add(id);
-      return next;
-    });
     setUploadOpen(false);
   }
 
@@ -123,38 +118,54 @@ export function ChatDocumentSelectModal({
           </p>
         ) : (
           <ul className="max-h-72 space-y-1 overflow-y-auto rounded-lg border border-sidebar-border p-1">
-            {documents.map((doc) => (
-              <li key={doc.id}>
-                <label
-                  className={`flex cursor-pointer items-center gap-3 rounded-md px-3 py-2.5 hover:bg-surface-hover ${
-                    !isSelectableForChat(doc.status)
-                      ? "cursor-not-allowed opacity-70"
-                      : ""
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 rounded border-sidebar-border"
-                    checked={selected.has(doc.id)}
-                    disabled={!isSelectableForChat(doc.status)}
-                    onChange={() => toggle(doc.id, doc)}
-                  />
-                  <IconFileText
-                    className="h-5 w-5 shrink-0 text-primary"
-                    stroke={1.75}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">
-                      {doc.name}
-                    </p>
-                    <StatusBadge
-                      status={doc.status}
-                      sublabel={statusSublabel(doc)}
+            {documents.map((doc) => {
+              const selectable = isSelectableForChat(doc.status);
+              const isSelected = selected.has(doc.id);
+              return (
+                <li key={doc.id}>
+                  <div
+                    role="checkbox"
+                    aria-checked={isSelected}
+                    aria-disabled={!selectable}
+                    tabIndex={selectable ? 0 : -1}
+                    className={`flex items-center gap-3 rounded-md px-3 py-2.5 hover:bg-surface-hover ${
+                      selectable
+                        ? "cursor-pointer"
+                        : "cursor-not-allowed opacity-70"
+                    }`}
+                    onClick={() => toggle(doc.id, doc)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        toggle(doc.id, doc);
+                      }
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      className="pointer-events-none h-4 w-4 rounded border-sidebar-border"
+                      checked={isSelected}
+                      disabled={!selectable}
+                      readOnly
+                      tabIndex={-1}
                     />
+                    <IconFileText
+                      className="h-5 w-5 shrink-0 text-primary"
+                      stroke={1.75}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">
+                        {doc.name}
+                      </p>
+                      <StatusBadge
+                        status={doc.status}
+                        sublabel={statusSublabel(doc)}
+                      />
+                    </div>
                   </div>
-                </label>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         )}
 
