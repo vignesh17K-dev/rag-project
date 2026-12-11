@@ -18,6 +18,15 @@ const envSchema = z.object({
     .int()
     .positive()
     .default(10 * 1024 * 1024),
+
+  // RAG (same idea as Python: embeddings + Pinecone index name)
+  GEMINI_API_KEY: z.string().min(1, "GEMINI_API_KEY is required"),
+  GEMINI_EMBEDDING_MODEL: z.string().min(1).default("text-embedding-004"),
+  EMBEDDING_DIMENSION: z.coerce.number().int().positive().default(768),
+  PINECONE_API_KEY: z.string().min(1, "PINECONE_API_KEY is required"),
+  PINECONE_INDEX_NAME: z.string().min(1, "PINECONE_INDEX_NAME is required"),
+  INGESTION_CHUNK_SIZE: z.coerce.number().int().positive().default(1000),
+  INGESTION_CHUNK_OVERLAP: z.coerce.number().int().min(0).default(200),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

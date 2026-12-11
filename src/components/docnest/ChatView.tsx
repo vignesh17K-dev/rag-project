@@ -50,11 +50,11 @@ export function ChatView() {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const loadAll = useCallback(async () => {
-    const [chatRes, docsRes] = await Promise.all([
-      apiClient.get<ChatMessagesResponse>("/api/chat/messages"),
+    const [ docsRes] = await Promise.all([
+      // apiClient.get<ChatMessagesResponse>("/api/chat/messages"),
       documentsApi.list_documents(),
     ]);
-    setData(chatRes);
+    setData(null);
     setLibraryDocs(docsRes.documents);
     setError(null);
   }, []);

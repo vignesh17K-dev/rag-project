@@ -2,7 +2,7 @@
 
 Icons: [Tabler Icons](https://tabler.io/icons) via `@tabler/icons-react`.
 
-Next.js UI + **Express/MongoDB API** ([implementation brief](docs/DocNest_Cursor_Phased_Plan.md)). **Auth and document lifecycle APIs** are implemented; chat/RAG endpoints are not wired yet.
+Next.js UI + **Express/MongoDB API** ([implementation brief](docs/DocNest_Cursor_Phased_Plan.md)). Auth, documents, and **simple LangChain ingestion** (Python-script style) are implemented; chat answering is not wired yet.
 
 ## API (Express `server/`)
 
@@ -22,7 +22,13 @@ Next.js UI + **Express/MongoDB API** ([implementation brief](docs/DocNest_Cursor
 
 Sessions use HttpOnly `docnest_session` cookies (signed token + MongoDB record).
 
-Document files are stored in a **private Supabase Storage** bucket; MongoDB holds one metadata record per document (`storagePath`, name, type, size, `version`). Upload and replace are **synchronous**: the API returns `ready` once the file is in Supabase and Mongo. RAG/indexing can be added later without changing this storage shape.
+Document files are stored in a **private Supabase Storage** bucket; MongoDB holds metadata. On upload/replace the API also runs the Python-style pipeline sync:
+
+```text
+load file → RecursiveCharacterTextSplitter(1000, 200) → Gemini embeddings → PineconeStore.fromDocuments
+```
+
+See `server/src/services/rag/` (`createStore.ts`, `ingestion.ts`, `retrieve.ts`). Use `retrieve({ query, config })` for similarity search. No worker/jobs.
 
 ## Frontend ↔ API
 
@@ -32,7 +38,7 @@ Documents UI                 apiClient                 →  /api/documents*
 Next rewrite (:3000)  ──API_PROXY_URL──►  Express (:4000)
 ```
 
-Use **`npm run dev`** (web + API). `.env.local` needs MongoDB, session secret, API proxy, and Supabase server credentials (see `.env.example`).
+Use **`npm run dev`** (web + API). `.env.local` needs MongoDB, session secret, API proxy, Supabase, `GEMINI_API_KEY`, and Pinecone credentials (see `.env.example`).
 
 ## Run locally
 

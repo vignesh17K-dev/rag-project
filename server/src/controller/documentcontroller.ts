@@ -13,6 +13,8 @@ import { contentDispositionFilename } from "../lib/contentDisposition.js";
 import { parseAndValidateUpload } from "../lib/documentFiles.js";
 import { requireParam } from "../lib/params.js";
 import { ApiError } from "../middleware/errors.js";
+import { getPineconeIndex } from "../services/rag/createStore.js";
+import { ingestDocument } from "../services/rag/ingestion.js";
 import {
   buildStoragePath,
   type SupabaseStorage,
@@ -102,7 +104,37 @@ export function createDocumentController(
           storagePath,
         });
 
-        res.status(201).json({ document: toPublicDocument(doc), status: "success", message: "Document uploaded successfully." });
+        // Python-script style: split → embed → Pinecone (sync)
+        try {
+          await ingestDocument({
+            buffer: parsed.buffer,
+            documentType: parsed.documentType,
+            ownerId: userId,
+            documentId,
+            documentName: parsed.originalName,
+            config,
+          });
+        } catch (ingestErr) {
+          console.error("Ingestion failed:", ingestErr);
+          doc.status = "failed";
+          doc.error = {
+            code: "INGESTION_FAILED",
+            message:
+              ingestErr instanceof Error
+                ? ingestErr.message.slice(0, 400)
+                : "Indexing failed.",
+          };
+          await doc.save();
+        }
+
+        res.status(201).json({
+          document: toPublicDocument(doc),
+          status: "success",
+          message:
+            doc.status === "ready"
+              ? "Document uploaded and indexed."
+              : "Document uploaded but indexing failed.",
+        });
       } catch (err) {
         await storage.removePaths([storagePath]);
         throw err;
@@ -213,7 +245,43 @@ export function createDocumentController(
           await storage.removePaths([previousPath]);
         }
 
-        res.status(200).json({ document: toPublicDocument(doc) , status: "success", message: "Document uploaded successfully." });
+        try {
+          // Remove prior vectors for this document, then re-index (simple replace).
+          await getPineconeIndex(config).deleteMany({
+            filter: {
+              owner_id: { $eq: userId },
+              document_id: { $eq: doc.documentId },
+            },
+          });
+          await ingestDocument({
+            buffer: parsed.buffer,
+            documentType: parsed.documentType,
+            ownerId: userId,
+            documentId: doc.documentId,
+            documentName: parsed.originalName,
+            config,
+          });
+        } catch (ingestErr) {
+          console.error("Replace ingestion failed:", ingestErr);
+          doc.status = "failed";
+          doc.error = {
+            code: "INGESTION_FAILED",
+            message:
+              ingestErr instanceof Error
+                ? ingestErr.message.slice(0, 400)
+                : "Indexing failed.",
+          };
+          await doc.save();
+        }
+
+        res.status(200).json({
+          document: toPublicDocument(doc),
+          status: "success",
+          message:
+            doc.status === "ready"
+              ? "Document replaced and indexed."
+              : "Document replaced but indexing failed.",
+        });
       } catch (err) {
         if (storagePath !== previousPath) {
           await storage.removePaths([storagePath]);
@@ -254,6 +322,17 @@ export function createDocumentController(
 
       //remove from supabase storage
       await storage.removePaths([doc.storagePath]);
+
+      try {
+        await getPineconeIndex(config).deleteMany({
+          filter: {
+            owner_id: { $eq: userId },
+            document_id: { $eq: documentId },
+          },
+        });
+      } catch (err) {
+        console.error("Pinecone delete failed:", err);
+      }
 
       res.status(200).json({
         id: documentId,
