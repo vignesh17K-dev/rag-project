@@ -86,6 +86,12 @@ export function ChatsListView() {
       <PageHeader
         title="Your chats"
         description="Open a past conversation or start a new one by selecting documents."
+        actions={
+          <Button type="button" onClick={() => setSelectOpen(true)}>
+            <IconFileText className="h-4 w-4" stroke={1.75} />
+            New chat
+          </Button>
+        }
       />
 
       {error ? <p className="mb-4 text-sm text-danger">{error}</p> : null}

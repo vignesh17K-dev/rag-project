@@ -369,24 +369,72 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
                 ) : null}
               </div>
             ) : (
-              messages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`flex ${
-                    msg.role === "user" ? "justify-end" : "justify-start"
-                  }`}
-                >
+              messages.map((msg) => {
+                if (msg.role === "system") {
+                  return (
+                    <div
+                      key={msg.id}
+                      className="flex items-center gap-3 py-2"
+                      role="status"
+                    >
+                      <div className="h-px flex-1 bg-sidebar-border" />
+                      <p className="max-w-[min(100%,28rem)] text-center text-xs text-muted">
+                        {msg.content}
+                      </p>
+                      <div className="h-px flex-1 bg-sidebar-border" />
+                    </div>
+                  );
+                }
+
+                const isPrevious = msg.label === "previous_version";
+                const showSources =
+                  msg.role === "assistant" &&
+                  !isPrevious &&
+                  Boolean(msg.sources?.length);
+                return (
                   <div
-                    className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm ${
-                      msg.role === "user"
-                        ? "bg-primary text-white"
-                        : "bg-gray-100 text-foreground"
-                    }`}
+                    key={msg.id}
+                    className={`flex ${
+                      msg.role === "user" ? "justify-end" : "justify-start"
+                    } ${isPrevious ? "opacity-55" : ""}`}
                   >
-                    <p className="whitespace-pre-wrap">{msg.content}</p>
+                    <div
+                      className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm ${
+                        msg.role === "user"
+                          ? "bg-primary text-white"
+                          : "bg-gray-100 text-foreground"
+                      }`}
+                    >
+                      {isPrevious ? (
+                        <p className="mb-1 text-[10px] uppercase tracking-wide opacity-80">
+                          Previous documents
+                        </p>
+                      ) : null}
+                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                      {showSources ? (
+                        <ul className="mt-3 space-y-2 border-t border-sidebar-border/60 pt-2">
+                          {msg.sources!.map((source) => (
+                            <li
+                              key={source.citationId}
+                              className="text-xs text-muted"
+                            >
+                              <p className="font-medium text-foreground/80">
+                                {source.documentName}
+                                {source.page != null
+                                  ? ` · p. ${source.page}`
+                                  : ""}
+                              </p>
+                              <p className="mt-0.5 line-clamp-2">
+                                {source.excerpt}
+                              </p>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
             <div ref={bottomRef} />
           </div>

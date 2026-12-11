@@ -16,15 +16,23 @@ import { DocumentModel } from "../../../src/lib/server/mongo/models/Document.js"
 import type { AppConfig } from "../config.js";
 import { requireParam } from "../lib/params.js";
 import { ApiError } from "../middleware/errors.js";
+import { answerQuestion } from "../services/rag/answer.js";
 
 function ownerObjectId(userId: string) {
   return new mongoose.Types.ObjectId(userId);
 }
 
-const STUB_ASSISTANT_REPLY =
-  "Chat answering is not wired to RAG yet. Your question was saved; document answers will use retrieval next.";
+const DOCUMENTS_UPDATED_NOTICE =
+  "Documents updated. Messages above were based on the previous document selection.";
 
-export function createChatController(_config: AppConfig) {
+function sameDocumentIds(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  const left = [...a].sort();
+  const right = [...b].sort();
+  return left.every((id, i) => id === right[i]);
+}
+
+export function createChatController(config: AppConfig) {
   async function findOwnedChat(chatId: string, userId: string) {
     if (!isValidChatId(chatId)) {
       throw new ApiError(400, "INVALID_CHAT_ID", "The chat id is not valid.");
@@ -258,7 +266,30 @@ export function createChatController(_config: AppConfig) {
         );
       }
 
-      chat.documentIds = await validateOwnedDocumentIds(userId, documentIdsRaw);
+      const nextIds = await validateOwnedDocumentIds(userId, documentIdsRaw);
+      const selectionChanged = !sameDocumentIds(
+        [...chat.documentIds],
+        nextIds
+      );
+      const hadMessages = chat.messages.some(
+        (m: ChatMongo["messages"][number]) => m.role !== "system"
+      );
+
+      chat.documentIds = nextIds;
+
+      if (selectionChanged && hadMessages) {
+        for (const message of chat.messages) {
+          if (message.role === "system") continue;
+          message.label = "previous_version";
+        }
+        chat.messages.push({
+          id: generateMessageId(),
+          role: "system",
+          content: DOCUMENTS_UPDATED_NOTICE,
+          createdAt: new Date(),
+        });
+      }
+
       await chat.save();
 
       const documents = await resolveDocumentMetas(userId, [
@@ -305,6 +336,25 @@ export function createChatController(_config: AppConfig) {
         );
       }
 
+      let ragResult: Awaited<ReturnType<typeof answerQuestion>>;
+      try {
+        ragResult = await answerQuestion({
+          question,
+          ownerId: userId,
+          documentIds: readySelected.map((d) => d.id),
+          config,
+        });
+      } catch (err) {
+        console.error("RAG answer failed:", err);
+        throw new ApiError(
+          502,
+          "RAG_FAILED",
+          err instanceof Error
+            ? `Could not generate an answer: ${err.message.slice(0, 200)}`
+            : "Could not generate an answer from the documents."
+        );
+      }
+
       const now = new Date();
       const userMessage = {
         id: generateMessageId(),
@@ -315,8 +365,8 @@ export function createChatController(_config: AppConfig) {
       const assistantMessage = {
         id: generateMessageId(),
         role: "assistant" as const,
-        content: STUB_ASSISTANT_REPLY,
-        sources: [],
+        content: ragResult.answer,
+        sources: ragResult.sources,
         createdAt: new Date(),
       };
 
@@ -330,8 +380,8 @@ export function createChatController(_config: AppConfig) {
       const savedAssistant = chat.messages[chat.messages.length - 1]!;
 
       res.status(200).json({
-        answer: STUB_ASSISTANT_REPLY,
-        sources: [],
+        answer: ragResult.answer,
+        sources: ragResult.sources,
         message: toPublicChatMessage(savedAssistant),
         status: "success",
       });

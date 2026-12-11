@@ -4,8 +4,8 @@ const sourceCitationSchema = new Schema(
   {
     citationId: { type: String, required: true },
     documentId: { type: String, required: true },
-    versionId: { type: String, required: true, default: "" },
-    chunkId: { type: String, required: true, default: "" },
+    versionId: { type: String, default: "" },
+    chunkId: { type: String, default: "" },
     documentName: { type: String, required: true },
     page: { type: Number, default: null },
     excerpt: { type: String, required: true },

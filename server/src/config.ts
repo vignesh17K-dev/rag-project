@@ -19,10 +19,12 @@ const envSchema = z.object({
     .positive()
     .default(10 * 1024 * 1024),
 
-  // Ollama embeddings (same idea as Python: OllamaEmbeddings + nomic-embed-text)
+  // Ollama embeddings + chat
   OLLAMA_BASE_URL: z.string().url().default("http://127.0.0.1:11434"),
   OLLAMA_EMBEDDING_MODEL: z.string().min(1).default("nomic-embed-text"),
+  OLLAMA_CHAT_MODEL: z.string().min(1).default("gemma3:1b"),
   EMBEDDING_DIMENSION: z.coerce.number().int().positive().default(768),
+  RAG_TOP_K: z.coerce.number().int().positive().default(4),
   PINECONE_API_KEY: z.string().min(1, "PINECONE_API_KEY is required"),
   PINECONE_INDEX_NAME: z.string().min(1, "PINECONE_INDEX_NAME is required"),
   PINECONE_CLOUD: z.enum(["aws", "gcp", "azure"]).default("aws"),

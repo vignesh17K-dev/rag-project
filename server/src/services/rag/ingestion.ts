@@ -96,5 +96,7 @@ export async function ingestDocument(args: {
     maxConcurrency: 5,
   });
 
+  debugger;
+  console.log("documents ingested successfully");
   return chunks.length;
 }
