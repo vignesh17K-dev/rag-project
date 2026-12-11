@@ -2,11 +2,13 @@ import { cn } from "@/lib/utils";
 import type { DocumentStatus } from "@/lib/api/types";
 
 const styles: Record<DocumentStatus, string> = {
+  processing: "bg-status-processing-bg text-status-processing-text",
   ready: "bg-status-ready-bg text-status-ready-text",
   failed: "bg-status-failed-bg text-status-failed-text",
 };
 
 const labels: Record<DocumentStatus, string> = {
+  processing: "Processing",
   ready: "Ready",
   failed: "Failed",
 };

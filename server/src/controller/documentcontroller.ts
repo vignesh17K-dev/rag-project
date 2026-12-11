@@ -24,6 +24,53 @@ function ownerObjectId(userId: string) {
   return new mongoose.Types.ObjectId(userId);
 }
 
+function scheduleIngest(args: {
+  buffer: Buffer;
+  documentType: Parameters<typeof ingestDocument>[0]["documentType"];
+  ownerId: string;
+  documentId: string;
+  documentName: string;
+  config: AppConfig;
+  beforeIngest?: () => Promise<void>;
+}) {
+  void (async () => {
+    try {
+      if (args.beforeIngest) {
+        await args.beforeIngest();
+      }
+      await ingestDocument({
+        buffer: args.buffer,
+        documentType: args.documentType,
+        ownerId: args.ownerId,
+        documentId: args.documentId,
+        documentName: args.documentName,
+        config: args.config,
+      });
+      await DocumentModel.updateOne(
+        { documentId: args.documentId, deletedAt: null },
+        { $set: { status: "ready", error: null } }
+      );
+    } catch (ingestErr) {
+      console.error("Ingestion failed:", ingestErr);
+      await DocumentModel.updateOne(
+        { documentId: args.documentId, deletedAt: null },
+        {
+          $set: {
+            status: "failed",
+            error: {
+              code: "INGESTION_FAILED",
+              message:
+                ingestErr instanceof Error
+                  ? ingestErr.message.slice(0, 400)
+                  : "Indexing failed.",
+            },
+          },
+        }
+      );
+    }
+  })();
+}
+
 export function createDocumentController(
   config: AppConfig,
   storage: SupabaseStorage
@@ -89,7 +136,7 @@ export function createDocumentController(
       });
 
       try {
-        // create document in database
+        // create document in database (indexing continues in background)
         const doc = await DocumentModel.create({
           documentId,
           ownerId: ownerObjectId(userId),
@@ -97,43 +144,26 @@ export function createDocumentController(
           document_type: parsed.documentType,
           mime_type: parsed.mimeType,
           size: parsed.size,
-          status: "ready",
+          status: "processing",
           version: 1,
           error: null,
           storageBucket: storage.bucket,
           storagePath,
         });
 
-        // Python-script style: split → embed → Pinecone (sync)
-        try {
-          await ingestDocument({
-            buffer: parsed.buffer,
-            documentType: parsed.documentType,
-            ownerId: userId,
-            documentId,
-            documentName: parsed.originalName,
-            config,
-          });
-        } catch (ingestErr) {
-          console.error("Ingestion failed:", ingestErr);
-          doc.status = "failed";
-          doc.error = {
-            code: "INGESTION_FAILED",
-            message:
-              ingestErr instanceof Error
-                ? ingestErr.message.slice(0, 400)
-                : "Indexing failed.",
-          };
-          await doc.save();
-        }
+        scheduleIngest({
+          buffer: parsed.buffer,
+          documentType: parsed.documentType,
+          ownerId: userId,
+          documentId,
+          documentName: parsed.originalName,
+          config,
+        });
 
         res.status(201).json({
           document: toPublicDocument(doc),
           status: "success",
-          message:
-            doc.status === "ready"
-              ? "Document uploaded and indexed."
-              : "Document uploaded but indexing failed.",
+          message: "Document uploaded. Indexing in progress.",
         });
       } catch (err) {
         await storage.removePaths([storagePath]);
@@ -235,7 +265,7 @@ export function createDocumentController(
         doc.document_type = parsed.documentType;
         doc.mime_type = parsed.mimeType;
         doc.size = parsed.size;
-        doc.status = "ready";
+        doc.status = "processing";
         doc.error = null;
         doc.storagePath = storagePath;
         doc.version += 1;
@@ -245,43 +275,29 @@ export function createDocumentController(
           await storage.removePaths([previousPath]);
         }
 
-        try {
-          // Remove prior vectors for this document, then re-index (simple replace).
-          const index = await getPineconeIndex(config);
-          await index.deleteMany({
-            filter: {
-              owner_id: { $eq: userId },
-              document_id: { $eq: doc.documentId },
-            },
-          });
-          await ingestDocument({
-            buffer: parsed.buffer,
-            documentType: parsed.documentType,
-            ownerId: userId,
-            documentId: doc.documentId,
-            documentName: parsed.originalName,
-            config,
-          });
-        } catch (ingestErr) {
-          console.error("Replace ingestion failed:", ingestErr);
-          doc.status = "failed";
-          doc.error = {
-            code: "INGESTION_FAILED",
-            message:
-              ingestErr instanceof Error
-                ? ingestErr.message.slice(0, 400)
-                : "Indexing failed.",
-          };
-          await doc.save();
-        }
+        const documentId = doc.documentId;
+        scheduleIngest({
+          buffer: parsed.buffer,
+          documentType: parsed.documentType,
+          ownerId: userId,
+          documentId,
+          documentName: parsed.originalName,
+          config,
+          beforeIngest: async () => {
+            const index = await getPineconeIndex(config);
+            await index.deleteMany({
+              filter: {
+                owner_id: { $eq: userId },
+                document_id: { $eq: documentId },
+              },
+            });
+          },
+        });
 
         res.status(200).json({
           document: toPublicDocument(doc),
           status: "success",
-          message:
-            doc.status === "ready"
-              ? "Document replaced and indexed."
-              : "Document replaced but indexing failed.",
+          message: "Document replaced. Indexing in progress.",
         });
       } catch (err) {
         if (storagePath !== previousPath) {

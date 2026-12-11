@@ -27,7 +27,7 @@ const documentSchema = new Schema(
     size: { type: Number, required: true, min: 0 },
     status: {
       type: String,
-      enum: ["ready", "failed"],
+      enum: ["processing", "ready", "failed"],
       required: true,
     },
     version: { type: Number, required: true, default: 1 },

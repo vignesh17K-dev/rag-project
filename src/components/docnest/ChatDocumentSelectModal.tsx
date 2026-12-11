@@ -20,6 +20,7 @@ type Props = {
 
 function statusSublabel(doc: Document): string | null {
   if (doc.status === "ready") return "Upload complete";
+  if (doc.status === "processing") return "Indexing…";
   return doc.error?.message ?? null;
 }
 
@@ -76,8 +77,16 @@ export function ChatDocumentSelectModal({
 
   async function handleUpload(files: File[]) {
     await onUploadFiles(files);
-    await loadDocs();
     setUploadOpen(false);
+    let docs = await loadDocs();
+    const started = Date.now();
+    while (
+      docs.some((d) => d.status === "processing") &&
+      Date.now() - started < 60_000
+    ) {
+      await new Promise((r) => setTimeout(r, 1500));
+      docs = await loadDocs();
+    }
   }
 
   async function startChat() {

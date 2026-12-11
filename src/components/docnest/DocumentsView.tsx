@@ -19,11 +19,12 @@ import {
 } from "@tabler/icons-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { watchDocumentIndexing } from "@/lib/docnest/document-indexing";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
 
 function statusSublabel(doc: Document): string | null {
   if (doc.status === "ready") return "Upload complete";
+  if (doc.status === "processing") return "Indexing in vector store…";
   return doc.error?.message ?? null;
 }
 
@@ -132,14 +133,9 @@ export function DocumentsView() {
   async function uploadFiles(files: File[]) {
     for (const file of files) {
       const res = await documentsApi.upload_document(file);
-      if (res.document.status === "ready") {
-        toast.success(`${res.document.name} uploaded and indexed.`);
-      } else {
-        toast.error(
-          res.document.error?.message ??
-            `${res.document.name} uploaded but indexing failed.`
-        );
-      }
+      void watchDocumentIndexing(res.document.id, {
+        name: res.document.name,
+      }).then(() => load());
     }
     await load();
   }
@@ -150,16 +146,12 @@ export function DocumentsView() {
       replaceTarget.id,
       files[0]
     );
-    if (res.document.status === "ready") {
-      toast.success(`${res.document.name} replaced and re-indexed.`);
-    } else {
-      toast.error(
-        res.document.error?.message ??
-          `${res.document.name} replaced but indexing failed.`
-      );
-    }
     setReplaceTarget(null);
     await load();
+    void watchDocumentIndexing(res.document.id, {
+      name: res.document.name,
+      uploadedVerb: "replaced",
+    }).then(() => load());
   }
 
   async function deleteDoc() {

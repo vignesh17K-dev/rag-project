@@ -4,7 +4,7 @@ export type UserPublic = {
   email: string;
 };
 
-export type DocumentStatus = "ready" | "failed";
+export type DocumentStatus = "processing" | "ready" | "failed";
 
 export type DocumentError = {
   code: string;

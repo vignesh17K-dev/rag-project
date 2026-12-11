@@ -80,6 +80,8 @@
   --color-chip-bg: var(--chip-bg);
   --color-nav-active-bg: var(--nav-active-bg);
   --color-ring: var(--ring);
+  --color-status-processing-bg: var(--status-processing-bg);
+  --color-status-processing-text: var(--status-processing-text);
   --color-status-ready-bg: var(--status-ready-bg);
   --color-status-ready-text: var(--status-ready-text);
   --color-status-failed-bg: var(--status-failed-bg);
