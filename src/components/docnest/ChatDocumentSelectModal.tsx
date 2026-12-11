@@ -126,7 +126,7 @@ export function ChatDocumentSelectModal({
             {documents.map((doc) => (
               <li key={doc.id}>
                 <label
-                  className={`flex cursor-pointer items-center gap-3 rounded-md px-3 py-2.5 hover:bg-gray-50 ${
+                  className={`flex cursor-pointer items-center gap-3 rounded-md px-3 py-2.5 hover:bg-surface-hover ${
                     !isSelectableForChat(doc.status)
                       ? "cursor-not-allowed opacity-70"
                       : ""

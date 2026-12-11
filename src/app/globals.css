@@ -11,6 +11,8 @@
   --primary-hover: #4c3cc9;
   --primary-foreground: #ffffff;
   --danger: #dc2626;
+  --danger-hover: #b91c1c;
+  --danger-soft: #fef2f2;
   --success: #059669;
   --warning: #d97706;
   --status-processing-bg: #ede9fe;
@@ -22,6 +24,40 @@
   --status-updating-bg: #fef3c7;
   --status-updating-text: #b45309;
   --ring: #a5b4fc;
+  --surface-hover: #f9fafb;
+  --bubble-assistant: #f3f4f6;
+  --chip-bg: #f9fafb;
+  --nav-active-bg: #f5f3ff;
+}
+
+.dark {
+  --background: #0f1115;
+  --foreground: #f3f4f6;
+  --sidebar: #16181d;
+  --sidebar-border: #2a2e37;
+  --card: #1a1d24;
+  --muted: #9ca3af;
+  --primary: #7c6cf0;
+  --primary-hover: #6b5ae6;
+  --primary-foreground: #ffffff;
+  --danger: #f87171;
+  --danger-hover: #ef4444;
+  --danger-soft: #3f1d1d;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --status-processing-bg: #2e1065;
+  --status-processing-text: #ddd6fe;
+  --status-ready-bg: #064e3b;
+  --status-ready-text: #a7f3d0;
+  --status-failed-bg: #7f1d1d;
+  --status-failed-text: #fecaca;
+  --status-updating-bg: #78350f;
+  --status-updating-text: #fde68a;
+  --ring: #818cf8;
+  --surface-hover: #22262f;
+  --bubble-assistant: #252a33;
+  --chip-bg: #22262f;
+  --nav-active-bg: #2a2150;
 }
 
 @theme inline {
@@ -35,8 +71,19 @@
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
+  --color-danger-soft: var(--danger-soft);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-surface-hover: var(--surface-hover);
+  --color-bubble-assistant: var(--bubble-assistant);
+  --color-chip-bg: var(--chip-bg);
+  --color-nav-active-bg: var(--nav-active-bg);
+  --color-ring: var(--ring);
+  --color-status-ready-bg: var(--status-ready-bg);
+  --color-status-ready-text: var(--status-ready-text);
+  --color-status-failed-bg: var(--status-failed-bg);
+  --color-status-failed-text: var(--status-failed-text);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }

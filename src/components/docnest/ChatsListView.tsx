@@ -7,7 +7,12 @@ import { chatApi } from "@/lib/api/chat";
 import { ApiError } from "@/lib/api/client";
 import { documentsApi } from "@/lib/api/documents";
 import type { ChatSummary } from "@/lib/api/types";
-import { IconFileText, IconMessageCircle, IconTrash } from "@tabler/icons-react";
+import {
+  IconFileText,
+  IconLoader2,
+  IconMessageCircle,
+  IconTrash,
+} from "@tabler/icons-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -100,7 +105,7 @@ export function ChatsListView() {
         <p className="text-sm text-muted">Loading…</p>
       ) : chats.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-sidebar-border bg-card px-6 py-16 text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-violet-50 text-primary">
+          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-nav-active-bg text-primary">
             <IconMessageCircle className="h-8 w-8" stroke={1.5} />
           </div>
           <h2 className="text-lg font-semibold">No chats yet</h2>
@@ -122,7 +127,7 @@ export function ChatsListView() {
           {chats.map((chat) => (
             <li
               key={chat.id}
-              className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50"
+              className="flex items-center gap-3 px-4 py-3 hover:bg-surface-hover"
             >
               <Link href={`/chat/${chat.id}`} className="min-w-0 flex-1">
                 <p className="truncate font-medium text-foreground">
@@ -136,12 +141,23 @@ export function ChatsListView() {
               </Link>
               <button
                 type="button"
-                className="rounded-lg p-2 text-muted hover:bg-white hover:text-danger"
-                aria-label={`Delete ${chat.title}`}
+                className="rounded-lg p-2 text-muted hover:bg-card hover:text-danger disabled:opacity-60"
+                aria-label={
+                  deletingId === chat.id
+                    ? `Deleting ${chat.title}`
+                    : `Delete ${chat.title}`
+                }
                 disabled={deletingId === chat.id}
                 onClick={() => deleteChat(chat.id)}
               >
-                <IconTrash className="h-4 w-4" stroke={1.75} />
+                {deletingId === chat.id ? (
+                  <IconLoader2
+                    className="h-4 w-4 animate-spin"
+                    stroke={1.75}
+                  />
+                ) : (
+                  <IconTrash className="h-4 w-4" stroke={1.75} />
+                )}
               </button>
             </li>
           ))}

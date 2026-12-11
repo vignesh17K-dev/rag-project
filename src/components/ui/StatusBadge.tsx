@@ -2,8 +2,8 @@ import { cn } from "@/lib/utils";
 import type { DocumentStatus } from "@/lib/api/types";
 
 const styles: Record<DocumentStatus, string> = {
-  ready: "bg-[var(--status-ready-bg)] text-[var(--status-ready-text)]",
-  failed: "bg-[var(--status-failed-bg)] text-[var(--status-failed-text)]",
+  ready: "bg-status-ready-bg text-status-ready-text",
+  failed: "bg-status-failed-bg text-status-failed-text",
 };
 
 const labels: Record<DocumentStatus, string> = {

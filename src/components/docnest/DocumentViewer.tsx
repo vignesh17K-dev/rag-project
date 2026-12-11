@@ -81,7 +81,7 @@ export function DocumentViewer({ documentId }: { documentId: string }) {
         <iframe
           title={doc.name}
           src={fileUrl}
-          className="min-h-[calc(100vh-8rem)] w-full flex-1 border-0 bg-gray-100"
+          className="min-h-[calc(100vh-8rem)] w-full flex-1 border-0 bg-bubble-assistant"
         />
       ) : (
         <pre className="m-6 max-h-[calc(100vh-8rem)] overflow-auto rounded-xl border border-sidebar-border bg-card p-4 text-sm leading-relaxed whitespace-pre-wrap lg:mx-10">

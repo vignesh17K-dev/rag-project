@@ -26,7 +26,7 @@ export function Avatar({ name, size = "md", className }: Props) {
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full bg-violet-100 font-semibold text-primary",
+        "inline-flex shrink-0 items-center justify-center rounded-full bg-nav-active-bg font-semibold text-primary",
         sizeClasses[size],
         className
       )}

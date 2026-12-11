@@ -12,10 +12,10 @@ const variants: Record<Variant, string> = {
   primary:
     "bg-primary text-primary-foreground hover:bg-primary-hover disabled:opacity-60",
   secondary:
-    "bg-white text-foreground border border-sidebar-border hover:bg-gray-50 disabled:opacity-60",
-  ghost: "text-muted hover:bg-gray-100 disabled:opacity-60",
+    "bg-card text-foreground border border-sidebar-border hover:bg-surface-hover disabled:opacity-60",
+  ghost: "text-muted hover:bg-surface-hover disabled:opacity-60",
   danger:
-    "bg-danger text-white hover:bg-red-700 disabled:opacity-60",
+    "bg-danger text-primary-foreground hover:bg-danger-hover disabled:opacity-60",
 };
 
 export function Button({

@@ -114,7 +114,7 @@ export function UploadModal({
       <div
         className={cn(
           "flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors",
-          dragOver ? "border-primary bg-violet-50" : "border-sidebar-border"
+          dragOver ? "border-primary bg-nav-active-bg" : "border-sidebar-border"
         )}
         onDragOver={(e) => {
           e.preventDefault();
@@ -161,7 +161,7 @@ export function UploadModal({
           {files.map((file) => (
             <li
               key={fileKey(file)}
-              className="flex items-center gap-3 rounded-lg border border-sidebar-border bg-gray-50 px-3 py-2"
+              className="flex items-center gap-3 rounded-lg border border-sidebar-border bg-chip-bg px-3 py-2"
             >
               <IconFileText className="h-4 w-4 shrink-0 text-primary" stroke={1.75} />
               <div className="min-w-0 flex-1">
@@ -170,7 +170,7 @@ export function UploadModal({
               </div>
               <button
                 type="button"
-                className="rounded p-1 text-muted hover:bg-white hover:text-foreground"
+                className="rounded p-1 text-muted hover:bg-card hover:text-foreground"
                 onClick={(e) => {
                   e.stopPropagation();
                   removeFile(file);

@@ -15,6 +15,7 @@ import {
   IconArrowLeft,
   IconFileText,
   IconMessageCircle,
+  IconRefresh,
   IconSend,
   IconSparkles,
   IconUser,
@@ -96,10 +97,11 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lastFailedQuestion, setLastFailedQuestion] = useState<string | null>(
+    null
+  );
   const [selectOpen, setSelectOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
-
-  console.log(messages, 'messages')
 
   const applyChatPayload = useCallback((res: ChatMessagesPayload) => {
     setTitle(res.chat.title);
@@ -207,13 +209,13 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
     return ids;
   }
 
-  async function sendMessage(e: React.FormEvent) {
-    e.preventDefault();
-    const content = input.trim();
+  async function sendQuestion(raw: string) {
+    const content = raw.trim();
     if (!content || sending || chatBlocked) return;
 
     setSending(true);
     setError(null);
+    setLastFailedQuestion(null);
     setInput("");
 
     const optimisticUserId = `temp_user_${Date.now()}`;
@@ -289,6 +291,8 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
         },
       });
 
+      setLastFailedQuestion(null);
+
       if (isDraft && targetChatId) {
         router.replace(`/chat/${targetChatId}`);
         return;
@@ -303,10 +307,21 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
         )
       );
       setInput(content);
+      setLastFailedQuestion(content);
       setError(e instanceof ApiError ? e.message : "Could not send message.");
     } finally {
       setSending(false);
     }
+  }
+
+  async function sendMessage(e: React.FormEvent) {
+    e.preventDefault();
+    await sendQuestion(input);
+  }
+
+  function retryFailedQuestion() {
+    const q = lastFailedQuestion ?? input;
+    void sendQuestion(q);
   }
 
   const selectedReadyCount = isDraft
@@ -324,7 +339,7 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
           actions={
             <Link
               href="/chat"
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-sidebar-border bg-white px-4 py-2.5 text-sm font-medium text-foreground hover:bg-gray-50"
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-sidebar-border bg-card px-4 py-2.5 text-sm font-medium text-foreground hover:bg-surface-hover"
             >
               <IconArrowLeft className="h-4 w-4" stroke={1.75} />
               All chats
@@ -365,7 +380,7 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
                 {(isDraft ? selectedReadyDocs : selectedDocs).map((doc) => (
                   <li
                     key={doc.id}
-                    className="flex max-w-[14rem] shrink-0 items-center gap-2 rounded-lg border border-sidebar-border bg-gray-50 px-3 py-1.5 text-sm text-foreground"
+                    className="flex max-w-[14rem] shrink-0 items-center gap-2 rounded-lg border border-sidebar-border bg-chip-bg px-3 py-1.5 text-sm text-foreground"
                   >
                     <IconFileText
                       className="h-4 w-4 shrink-0 text-primary"
@@ -381,9 +396,20 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
           </div>
 
           {error ? (
-            <p className="border-b border-sidebar-border px-4 py-2 text-sm text-danger">
-              {error}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sidebar-border px-4 py-2">
+              <p className="text-sm text-danger">{error}</p>
+              <Button
+                type="button"
+                variant="secondary"
+                className="px-3 py-1.5 text-xs"
+                disabled={sending || chatBlocked}
+                loading={sending}
+                onClick={retryFailedQuestion}
+              >
+                <IconRefresh className="h-3.5 w-3.5" stroke={1.75} />
+                Retry
+              </Button>
+            </div>
           ) : null}
           {!error && blockReason ? (
             <p className="border-b border-sidebar-border px-4 py-2 text-sm text-muted">
@@ -396,7 +422,7 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
               <p className="text-sm text-muted">Loading messages…</p>
             ) : showEmptyState ? (
               <div className="flex h-full flex-col items-center justify-center py-16 text-center">
-                <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-violet-50 text-primary">
+                <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-nav-active-bg text-primary">
                   <IconMessageCircle className="h-7 w-7" stroke={1.5} />
                 </div>
                 <p className="text-sm font-medium">
@@ -450,17 +476,18 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
                   >
                     {!isUser ? (
                       <div
-                        className="mb-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet-50 text-primary"
+                        className="mb-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-nav-active-bg text-primary"
                         aria-hidden
                       >
                         <IconSparkles className="h-4 w-4" stroke={1.75} />
                       </div>
                     ) : null}
                     <div
-                      className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm ${isUser
-                          ? "bg-primary text-white"
-                          : "bg-gray-100 text-foreground"
-                        }`}
+                      className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm ${
+                        isUser
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-bubble-assistant text-foreground"
+                      }`}
                     >
                       {isPrevious ? (
                         <p className="mb-1 text-[10px] uppercase tracking-wide opacity-80">
@@ -505,7 +532,7 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
                     : "Ask about your documents…"
               }
               disabled={sending || loading || chatBlocked}
-              className="min-w-0 flex-1 rounded-xl border border-sidebar-border bg-white px-4 py-2.5 text-sm outline-none focus:border-primary disabled:opacity-60"
+              className="min-w-0 flex-1 rounded-xl border border-sidebar-border bg-card px-4 py-2.5 text-sm text-foreground outline-none focus:border-primary disabled:opacity-60"
             />
             <Button
               type="submit"

@@ -3,15 +3,7 @@ import { z } from "zod";
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
-  MONGODB_URI: z.string().min(1, "MONGODB_URI is required"),
-  SESSION_SECRET: z
-    .string()
-    .min(32, "SESSION_SECRET must be at least 32 characters"),
   WEB_ORIGIN: z.string().url().default("http://localhost:3000"),
-  SUPABASE_URL: z.string().url("SUPABASE_URL is required"),
-  SUPABASE_SERVICE_ROLE_KEY: z
-    .string()
-    .min(1, "SUPABASE_SERVICE_ROLE_KEY is required"),
   SUPABASE_DOCUMENTS_BUCKET: z.string().min(1).default("documents"),
   DOCUMENT_MAX_BYTES: z.coerce
     .number()
@@ -25,12 +17,22 @@ const envSchema = z.object({
   OLLAMA_CHAT_MODEL: z.string().min(1).default("gemma3:1b"),
   EMBEDDING_DIMENSION: z.coerce.number().int().positive().default(768),
   RAG_TOP_K: z.coerce.number().int().positive().default(4),
-  PINECONE_API_KEY: z.string().min(1, "PINECONE_API_KEY is required"),
-  PINECONE_INDEX_NAME: z.string().min(1, "PINECONE_INDEX_NAME is required"),
   PINECONE_CLOUD: z.enum(["aws", "gcp", "azure"]).default("aws"),
   PINECONE_REGION: z.string().min(1).default("us-east-1"),
   INGESTION_CHUNK_SIZE: z.coerce.number().int().positive().default(1000),
   INGESTION_CHUNK_OVERLAP: z.coerce.number().int().min(0).default(200),
+
+  //env 
+  PINECONE_API_KEY: z.string().min(1, "PINECONE_API_KEY is required"),
+  PINECONE_INDEX_NAME: z.string().min(1, "PINECONE_INDEX_NAME is required"),
+  SUPABASE_URL: z.string().url("SUPABASE_URL is required"),
+  SUPABASE_SERVICE_ROLE_KEY: z
+    .string()
+    .min(1, "SUPABASE_SERVICE_ROLE_KEY is required"),
+  MONGODB_URI: z.string().min(1, "MONGODB_URI is required"),
+  SESSION_SECRET: z
+    .string()
+    .min(32, "SESSION_SECRET must be at least 32 characters"),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

@@ -43,7 +43,7 @@ export function Modal({ open, title, onClose, children, className }: Props) {
   return (
     <dialog
       ref={dialogRef}
-      className="fixed inset-0 z-50 m-auto w-[min(100%,32rem)] max-h-[90vh] overflow-auto rounded-xl border-0 bg-card p-0 shadow-xl backdrop:bg-black/40 open:flex open:flex-col"
+      className="fixed inset-0 z-50 m-auto w-[min(100%,32rem)] max-h-[90vh] overflow-auto rounded-xl border border-sidebar-border bg-card p-0 shadow-xl backdrop:bg-foreground/40 open:flex open:flex-col"
       aria-labelledby={titleId}
     >
       <div
@@ -58,7 +58,7 @@ export function Modal({ open, title, onClose, children, className }: Props) {
         <button
           type="button"
           onClick={onClose}
-          className="rounded-md p-1 text-muted hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="rounded-md p-1 text-muted hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label="Close"
         >
           <IconX className="h-5 w-5" stroke={1.75} />

@@ -36,6 +36,7 @@ export function DocumentsView() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [replaceTarget, setReplaceTarget] = useState<Document | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Document | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
 
@@ -142,11 +143,21 @@ export function DocumentsView() {
   }
 
   async function deleteDoc() {
-    if (!deleteTarget) return;
-    await documentsApi.delete_document(deleteTarget.id);
-    setDeleteTarget(null);
-    setMenuOpenId(null);
-    await load();
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      await documentsApi.delete_document(deleteTarget.id);
+      setDeleteTarget(null);
+      setMenuOpenId(null);
+      await load();
+    } catch (e) {
+      setError(
+        e instanceof ApiError ? e.message : "Could not delete document."
+      );
+    } finally {
+      setDeleting(false);
+    }
   }
 
   function chatWithSelected() {
@@ -195,7 +206,7 @@ export function DocumentsView() {
         <p className="text-sm text-muted">Loading…</p>
       ) : !hasDocuments ? (
         <div className="rounded-2xl border border-dashed border-sidebar-border bg-card px-6 py-16 text-center">
-          <div className="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-violet-50 text-primary">
+          <div className="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-nav-active-bg text-primary">
             <IconFileText className="h-10 w-10" stroke={1.5} />
           </div>
           <h2 className="text-lg font-semibold">No documents yet</h2>
@@ -230,7 +241,7 @@ export function DocumentsView() {
 
           <div className="overflow-visible rounded-xl border border-sidebar-border bg-card shadow-sm">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-sidebar-border bg-gray-50/80 text-xs font-medium uppercase tracking-wide text-muted">
+              <thead className="border-b border-sidebar-border bg-chip-bg text-xs font-medium uppercase tracking-wide text-muted">
                 <tr>
                   <th className="w-12 px-4 py-3">
                     <input
@@ -264,8 +275,8 @@ export function DocumentsView() {
                       key={doc.id}
                       className={
                         menuOpenId === doc.id
-                          ? "relative z-20 hover:bg-gray-50/50"
-                          : "hover:bg-gray-50/50"
+                          ? "relative z-20 hover:bg-surface-hover"
+                          : "hover:bg-surface-hover"
                       }
                     >
                       <td className="px-4 py-3">
@@ -280,7 +291,7 @@ export function DocumentsView() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex min-w-0 items-center gap-3">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-primary">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-nav-active-bg text-primary">
                             <IconFileText className="h-4 w-4" stroke={1.75} />
                           </div>
                           {doc.status === "ready" ? (
@@ -324,7 +335,7 @@ export function DocumentsView() {
                       <td className="relative px-4 py-3">
                         <button
                           type="button"
-                          className="rounded-lg p-2 text-muted hover:bg-gray-100"
+                          className="rounded-lg p-2 text-muted hover:bg-surface-hover"
                           onClick={() =>
                             setMenuOpenId((id) =>
                               id === doc.id ? null : doc.id
@@ -335,10 +346,10 @@ export function DocumentsView() {
                           <IconDotsVertical className="h-4 w-4" stroke={1.75} />
                         </button>
                         {menuOpenId === doc.id ? (
-                          <div className="absolute right-0 top-full z-50 mt-1 w-44 rounded-lg border border-sidebar-border bg-white py-1 shadow-lg ring-1 ring-black/5">
+                          <div className="absolute right-0 top-full z-50 mt-1 w-44 rounded-lg border border-sidebar-border bg-card py-1 shadow-lg ring-1 ring-sidebar-border">
                             <button
                               type="button"
-                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-gray-50 disabled:opacity-50"
+                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface-hover disabled:opacity-50"
                               onClick={() => {
                                 setMenuOpenId(null);
                                 setReplaceTarget(doc);
@@ -349,7 +360,7 @@ export function DocumentsView() {
                             </button>
                             <button
                               type="button"
-                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-danger hover:bg-red-50"
+                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-danger hover:bg-danger-soft"
                               onClick={() => {
                                 setMenuOpenId(null);
                                 setDeleteTarget(doc);
@@ -404,10 +415,14 @@ export function DocumentsView() {
           ? This removes it from your library and chat selection.
         </p>
         <div className="mt-6 flex justify-end gap-2">
-          <Button variant="secondary" onClick={() => setDeleteTarget(null)}>
+          <Button
+            variant="secondary"
+            disabled={deleting}
+            onClick={() => setDeleteTarget(null)}
+          >
             Cancel
           </Button>
-          <Button variant="danger" onClick={deleteDoc}>
+          <Button variant="danger" loading={deleting} onClick={deleteDoc}>
             Delete
           </Button>
         </div>
