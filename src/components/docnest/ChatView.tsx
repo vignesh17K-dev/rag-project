@@ -80,21 +80,83 @@ function loadChatBundle(chatId: string) {
   }>;
 }
 
+/** Survives remount when draft → `/chat/:id` after the first message. */
+type ChatHandoff = {
+  messages: ChatMessage[];
+  title: string;
+  selectedIds: string[];
+  allDocuments: Document[];
+  selectedDocs: ChatDocumentMeta[];
+  chatBlocked: boolean;
+  blockReason: string | null;
+};
+
+const chatHandoffs = new Map<string, ChatHandoff>();
+
+function putChatHandoff(chatId: string, payload: ChatHandoff) {
+  chatHandoffs.set(chatId, payload);
+  // Keep briefly so Strict Mode remount / soft refresh can still read it.
+  window.setTimeout(() => {
+    chatHandoffs.delete(chatId);
+  }, 15_000);
+}
+
+function peekChatHandoff(chatId: string): ChatHandoff | null {
+  return chatHandoffs.get(chatId) ?? null;
+}
+
+function docsToSelectedMeta(
+  documents: Document[],
+  selectedIds: string[]
+): ChatDocumentMeta[] {
+  const idSet = new Set(selectedIds);
+  return documents
+    .filter((d) => idSet.has(d.id))
+    .map((d) => ({
+      id: d.id,
+      originalName: d.name,
+      status: d.status,
+      versionId: null,
+      versionNumber: d.version,
+    }));
+}
+
 export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
   const router = useRouter();
   const isDraft = !chatId;
 
-  const [allDocuments, setAllDocuments] = useState<Document[]>([]);
-  const [selectedDocs, setSelectedDocs] = useState<ChatDocumentMeta[]>([]);
-  const [selectedIds, setSelectedIds] = useState<string[]>(initialDocumentIds);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [title, setTitle] = useState(isDraft ? "New chat" : "Chat");
-  const [chatBlocked, setChatBlocked] = useState(true);
+  const handoffRef = useRef<ChatHandoff | null | undefined>(undefined);
+  if (handoffRef.current === undefined) {
+    // Peek (don't delete) so React Strict Mode remount still sees it.
+    handoffRef.current = chatId ? peekChatHandoff(chatId) : null;
+  }
+  const handoff = handoffRef.current;
+
+  const [allDocuments, setAllDocuments] = useState<Document[]>(
+    () => handoff?.allDocuments ?? []
+  );
+  const [selectedDocs, setSelectedDocs] = useState<ChatDocumentMeta[]>(
+    () => handoff?.selectedDocs ?? []
+  );
+  const [selectedIds, setSelectedIds] = useState<string[]>(
+    () => handoff?.selectedIds ?? initialDocumentIds
+  );
+  const [messages, setMessages] = useState<ChatMessage[]>(
+    () => handoff?.messages ?? []
+  );
+  const [title, setTitle] = useState(
+    () => handoff?.title ?? (isDraft ? "New chat" : "Chat")
+  );
+  const [chatBlocked, setChatBlocked] = useState(
+    () => handoff?.chatBlocked ?? true
+  );
   const [blockReason, setBlockReason] = useState<string | null>(
-    isDraft ? "Select at least one document to ask questions." : null
+    () =>
+      handoff?.blockReason ??
+      (isDraft ? "Select at least one document to ask questions." : null)
   );
   const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !handoff);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastFailedQuestion, setLastFailedQuestion] = useState<string | null>(
@@ -102,6 +164,10 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
   );
   const [selectOpen, setSelectOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  const titleRef = useRef(title);
+  titleRef.current = title;
 
   const applyChatPayload = useCallback((res: ChatMessagesPayload) => {
     setTitle(res.chat.title);
@@ -115,9 +181,10 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
   // Load once per chatId (or draft). Shared inflight map + ignore stale results.
   useEffect(() => {
     let active = true;
+    const seededFromHandoff = Boolean(handoff);
 
     (async () => {
-      setLoading(true);
+      if (!seededFromHandoff) setLoading(true);
       try {
         if (!chatId) {
           const bundle = await loadDraftBundle();
@@ -141,7 +208,10 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
         setError(null);
       } catch (e) {
         if (!active) return;
-        setError(e instanceof ApiError ? e.message : "Failed to load chat.");
+        // Keep handoff UI if soft refresh fails after first-message navigate.
+        if (!seededFromHandoff) {
+          setError(e instanceof ApiError ? e.message : "Failed to load chat.");
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -150,7 +220,7 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
     return () => {
       active = false;
     };
-  }, [applyChatPayload, chatId]);
+  }, [applyChatPayload, chatId, handoff]);
 
   const readyDocs = useMemo(
     () => allDocuments.filter((d) => d.status === "ready"),
@@ -232,7 +302,11 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
       content: "Thinking…",
       createdAt: new Date().toISOString(),
     };
-    setMessages((prev) => [...prev, optimisticUser, thinkingAssistant]);
+    setMessages((prev) => {
+      const next = [...prev, optimisticUser, thinkingAssistant];
+      messagesRef.current = next;
+      return next;
+    });
 
     let assistantId = optimisticAssistantId;
 
@@ -248,8 +322,8 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
       await chatApi.askStream(targetChatId!, content, {
         onMeta: ({ assistantMessageId, userMessageId }) => {
           assistantId = assistantMessageId;
-          setMessages((prev) =>
-            prev.map((m) => {
+          setMessages((prev) => {
+            const next = prev.map((m) => {
               if (m.id === optimisticUserId && userMessageId) {
                 return { ...m, id: userMessageId };
               }
@@ -257,12 +331,14 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
                 return { ...m, id: assistantMessageId };
               }
               return m;
-            })
-          );
+            });
+            messagesRef.current = next;
+            return next;
+          });
         },
         onToken: (text) => {
-          setMessages((prev) =>
-            prev.map((m) => {
+          setMessages((prev) => {
+            const next = prev.map((m) => {
               if (m.id !== assistantId && m.id !== optimisticAssistantId) {
                 return m;
               }
@@ -270,30 +346,46 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
                 return { ...m, content: text };
               }
               return { ...m, content: m.content + text };
-            })
-          );
+            });
+            messagesRef.current = next;
+            return next;
+          });
         },
         onDone: ({ message }) => {
-          setMessages((prev) =>
-            prev.map((m) =>
+          setMessages((prev) => {
+            const next = prev.map((m) =>
               m.id === assistantId || m.id === optimisticAssistantId
                 ? message
                 : m
-            )
-          );
-          setTitle((prev) =>
-            prev === "New chat"
-              ? content.length > 60
-                ? `${content.slice(0, 57)}...`
-                : content
-              : prev
-          );
+            );
+            messagesRef.current = next;
+            return next;
+          });
+          setTitle((prev) => {
+            const next =
+              prev === "New chat"
+                ? content.length > 60
+                  ? `${content.slice(0, 57)}...`
+                  : content
+                : prev;
+            titleRef.current = next;
+            return next;
+          });
         },
       });
 
       setLastFailedQuestion(null);
 
       if (isDraft && targetChatId) {
+        putChatHandoff(targetChatId, {
+          messages: messagesRef.current,
+          title: titleRef.current,
+          selectedIds: selectedReadyIds,
+          allDocuments,
+          selectedDocs: docsToSelectedMeta(allDocuments, selectedReadyIds),
+          chatBlocked: false,
+          blockReason: null,
+        });
         router.replace(`/chat/${targetChatId}`);
         return;
       }
