@@ -11,5 +11,9 @@
     "rootDir": "..",
     "declaration": false
   },
-  "include": ["src/**/*.ts", "../src/lib/server/mongo/**/*.ts", "../src/lib/validation/**/*.ts"]
+  "include": [
+    "src/**/*.ts",
+    "../src/lib/server/mongo/**/*.ts",
+    "../src/lib/validation/**/*.ts"
+  ]
 }

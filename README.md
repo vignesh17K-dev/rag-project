@@ -2,7 +2,7 @@
 
 Icons: [Tabler Icons](https://tabler.io/icons) via `@tabler/icons-react`.
 
-Next.js UI + **Express/MongoDB auth API** ([implementation brief](docs/DocNest_Cursor_Phased_Plan.md)). **Only authentication endpoints are implemented**; documents and chat APIs are not wired yet (UI screens remain for later phases).
+Next.js UI + **Express/MongoDB API** ([implementation brief](docs/DocNest_Cursor_Phased_Plan.md)). **Auth and document lifecycle APIs** are implemented; chat/RAG endpoints are not wired yet.
 
 ## API (Express `server/`)
 
@@ -13,35 +13,33 @@ Next.js UI + **Express/MongoDB auth API** ([implementation brief](docs/DocNest_C
 | `POST` | `/api/auth/login` | Login + rotate session |
 | `POST` | `/api/auth/logout` | Invalidate session |
 | `GET` | `/api/auth/me` | Current user |
+| `POST` | `/api/documents` | Upload initial document (201, one per user) |
+| `GET` | `/api/documents` | List own documents |
+| `GET` | `/api/documents/:id` | Metadata / processing status |
+| `GET` | `/api/documents/:id/file` | Stream file (`?download=true` optional) |
+| `PUT` | `/api/documents/:id/content` | Replace or retry with new file (200) |
+| `DELETE` | `/api/documents/:id` | Remove metadata + storage object (200) |
 
 Sessions use HttpOnly `docnest_session` cookies (signed token + MongoDB record).
 
-## Frontend ↔ auth API
+Document files are stored in a **private Supabase Storage** bucket; MongoDB holds one metadata record per document (`storagePath`, name, type, size, `version`). Upload and replace are **synchronous**: the API returns `ready` once the file is in Supabase and Mongo. RAG/indexing can be added later without changing this storage shape.
+
+## Frontend ↔ API
 
 ```text
 Sign-in / sign-up (client)     authApi.login | signup  →  POST :3000/api/auth/*
-Logout (sidebar)               authApi.logout          →  POST :3000/api/auth/logout
-Protected layout (server)      getCurrentUser()        →  Mongo + same session cookie
-
-Next rewrite (:3000)  ──API_PROXY_URL──►  Express (:4000)  →  usercontroller
+Documents UI                 apiClient                 →  /api/documents*
+Next rewrite (:3000)  ──API_PROXY_URL──►  Express (:4000)
 ```
 
-| Layer | File | Role |
-| --- | --- | --- |
-| UI | `src/components/docnest/AuthForm.tsx` | Calls `authApi` on submit |
-| UI | `src/components/docnest/AppSidebar.tsx` | `authApi.logout()` |
-| Client API | `src/lib/api/auth.ts` | Typed paths + `apiClient` (`credentials: "include"`) |
-| Proxy | `next.config.ts` | `/api/*` → `API_PROXY_URL` |
-| Server pages | `src/lib/server/auth.ts` | `getCurrentUser()` for `/documents` guard |
-
-Use **`npm run dev`** (web + API). `.env.local` must include `MONGODB_URI`, `SESSION_SECRET`, and `API_PROXY_URL=http://localhost:4000`.
+Use **`npm run dev`** (web + API). `.env.local` needs MongoDB, session secret, API proxy, and Supabase server credentials (see `.env.example`).
 
 ## Run locally
 
 ```bash
 npm install
 cp .env.example .env.local
-# MongoDB running locally, then:
+# MongoDB + Supabase bucket `documents` (private, ≥10 MB file limit), then:
 npm run dev
 ```
 
@@ -50,7 +48,7 @@ npm run dev
 
 `npm run dev` starts Next and the API. Next proxies `/api/*` to the API when `API_PROXY_URL` is set.
 
-**Web only:** `npm run dev:web` (auth calls will fail unless the API is running separately and proxied).
+**Web only:** `npm run dev:web` (API calls fail unless Express is running separately and proxied).
 
 ## Environment variables
 
@@ -60,20 +58,34 @@ npm run dev
 | `SESSION_SECRET` | HMAC signing secret (min 32 chars) |
 | `API_PROXY_URL` | Next rewrite target (e.g. `http://localhost:4000`) |
 | `WEB_ORIGIN` | CORS / Origin check for the API |
+| `SUPABASE_URL` | Supabase project URL (server only) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role key (server only; never expose to browser) |
+| `SUPABASE_DOCUMENTS_BUCKET` | Storage bucket name (default `documents`) |
+| `DOCUMENT_MAX_BYTES` | Per-file upload cap (default 10 MB) |
 | `NEXT_PUBLIC_API_URL` | Optional direct browser API origin |
 | `PORT` | API port (default `4000`) |
 
 ## Architecture
 
 ```text
-src/app/(auth)           Sign-in / sign-up (calls /api/auth/*)
-src/app/(app)            Protected shell — Documents/Chat UI (no backing APIs yet)
-src/lib/server/mongo/    User + Session models, session helpers (shared with Express)
-server/                  Express auth API
+src/app/(auth)           Sign-in / sign-up
+src/app/(app)            Documents / Chat UI (chat APIs pending)
+src/lib/server/mongo/    User, Session, Document models (shared with Express)
+server/                  Express API (auth, documents, Supabase storage)
 ```
 
-## Manual test (auth)
+## Manual test
 
-1. Sign up → land on `/documents` (data loads will fail until document APIs exist).
-2. Refresh → still signed in (session cookie + Mongo).
-3. Log out → redirected to sign-in; `/documents` redirects to sign-in.
+**Auth**
+
+1. Sign up → land on `/documents`.
+2. Refresh → still signed in.
+3. Log out → `/documents` redirects to sign-in.
+
+**Documents** (requires Supabase bucket + env)
+
+1. Upload PDF or TXT → immediate `ready`.
+2. Second upload → `409 DOCUMENT_LIMIT_REACHED`.
+3. Replace → `ready` with higher `version`.
+4. Delete → removed from list; metadata/file return 404.
+5. Sign in as another user → cannot access the first user’s document id (404).
