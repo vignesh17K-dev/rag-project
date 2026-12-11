@@ -4,8 +4,9 @@ import { UploadModal } from "@/components/docnest/UploadModal";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import type { DocumentSummary } from "@/lib/api/types";
-import { ApiError, apiClient } from "@/lib/api/client";
+import type { Document } from "@/lib/api/types";
+import { documentsApi } from "@/lib/api/documents";
+import { ApiError } from "@/lib/api/client";
 import { isSelectableForChat } from "@/lib/docnest/chat-documents";
 import { IconFileText, IconUpload } from "@tabler/icons-react";
 import { useCallback, useEffect, useState } from "react";
@@ -17,14 +18,9 @@ type Props = {
   onUploadFiles: (files: File[]) => Promise<string[]>;
 };
 
-function processingLabel(doc: DocumentSummary): string | null {
-  if (doc.status === "processing" || doc.status === "updating") {
-    if (doc.processingStage === "extracting") return "Extracting text";
-    if (doc.processingStage === "indexing") return "Indexing";
-    return doc.status === "updating" ? "Updating" : "Processing";
-  }
+function statusSublabel(doc: Document): string | null {
   if (doc.status === "ready") return "Upload complete";
-  return doc.error;
+  return doc.error?.message ?? null;
 }
 
 export function ChatDocumentSelectModal({
@@ -33,7 +29,7 @@ export function ChatDocumentSelectModal({
   initialSelectedIds = [],
   onUploadFiles,
 }: Props) {
-  const [documents, setDocuments] = useState<DocumentSummary[]>([]);
+  const [documents, setDocuments] = useState<Document[]>([]);
   const [selected, setSelected] = useState(
     () => new Set(initialSelectedIds)
   );
@@ -43,9 +39,7 @@ export function ChatDocumentSelectModal({
   const [uploadOpen, setUploadOpen] = useState(false);
 
   const loadDocs = useCallback(async () => {
-    const res = await apiClient.get<{ documents: DocumentSummary[] }>(
-      "/api/documents"
-    );
+    const res = await documentsApi.list_documents();
     setDocuments(res.documents);
     return res.documents;
   }, []);
@@ -70,19 +64,7 @@ export function ChatDocumentSelectModal({
     };
   }, [loadDocs]);
 
-  const anyProcessing = documents.some(
-    (d) => d.status === "processing" || d.status === "updating"
-  );
-
-  useEffect(() => {
-    if (!anyProcessing) return;
-    const timer = setInterval(() => {
-      loadDocs().catch(() => {});
-    }, 2000);
-    return () => clearInterval(timer);
-  }, [anyProcessing, loadDocs]);
-
-  function toggle(id: string, doc: DocumentSummary) {
+  function toggle(id: string, doc: Document) {
     if (!isSelectableForChat(doc.status)) return;
     setSelected((prev) => {
       const next = new Set(prev);
@@ -163,11 +145,11 @@ export function ChatDocumentSelectModal({
                   />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">
-                      {doc.originalName}
+                      {doc.name}
                     </p>
                     <StatusBadge
                       status={doc.status}
-                      sublabel={processingLabel(doc)}
+                      sublabel={statusSublabel(doc)}
                     />
                   </div>
                 </label>

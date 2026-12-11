@@ -1,5 +1,20 @@
 import type { NextFunction, Request, Response } from "express";
 
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  details?: unknown;
+
+  constructor(status: number, code: string, message: string, details?: unknown) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+/** @deprecated Use ApiError for new code */
 export class HttpError extends Error {
   status: number;
   details?: unknown;
@@ -29,6 +44,13 @@ export function errorHandler(
   res: Response,
   _next: NextFunction
 ) {
+  if (err instanceof ApiError) {
+    res.status(err.status).json({
+      error: { code: err.code, message: err.message },
+      ...(err.details !== undefined ? { details: err.details } : {}),
+    });
+    return;
+  }
   if (err instanceof HttpError) {
     res.status(err.status).json({ error: err.message, details: err.details });
     return;

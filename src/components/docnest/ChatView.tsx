@@ -7,9 +7,10 @@ import type {
   ChatDocumentMeta,
   ChatMessage,
   ChatMessagesResponse,
-  DocumentSummary,
+  Document,
   SourceCitation,
 } from "@/lib/api/types";
+import { documentsApi } from "@/lib/api/documents";
 import { ApiError, apiClient } from "@/lib/api/client";
 import {
   IconFileText,
@@ -37,7 +38,7 @@ function hasConversation(messages: ChatMessage[]): boolean {
 
 export function ChatView() {
   const [data, setData] = useState<ChatMessagesResponse | null>(null);
-  const [libraryDocs, setLibraryDocs] = useState<DocumentSummary[]>([]);
+  const [libraryDocs, setLibraryDocs] = useState<Document[]>([]);
   const [question, setQuestion] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +52,7 @@ export function ChatView() {
   const loadAll = useCallback(async () => {
     const [chatRes, docsRes] = await Promise.all([
       apiClient.get<ChatMessagesResponse>("/api/chat/messages"),
-      apiClient.get<{ documents: DocumentSummary[] }>("/api/documents"),
+      documentsApi.list_documents(),
     ]);
     setData(chatRes);
     setLibraryDocs(docsRes.documents);
@@ -74,33 +75,13 @@ export function ChatView() {
   }, [loadAll]);
 
   useEffect(() => {
-    const busySelected =
-      data?.documents?.some(
-        (d) => d.status === "processing" || d.status === "updating"
-      ) ?? false;
-    const busyLibrary = libraryDocs.some(
-      (d) => d.status === "processing" || d.status === "updating"
-    );
-    if (!busySelected && !busyLibrary) return;
-    const timer = setInterval(() => {
-      loadAll().catch(() => { });
-    }, 2000);
-    return () => clearInterval(timer);
-  }, [data?.documents, libraryDocs, loadAll]);
-
-  useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [data?.messages, sending]);
 
   async function uploadFilesReturnIds(files: File[]): Promise<string[]> {
     const ids: string[] = [];
     for (const file of files) {
-      const form = new FormData();
-      form.set("file", file);
-      const res = await apiClient.postForm<{ document: { id: string } }>(
-        "/api/documents",
-        form
-      );
+      const res = await documentsApi.upload_document(file);
       ids.push(res.document.id);
     }
     return ids;
@@ -154,8 +135,6 @@ export function ChatView() {
   const libraryEmpty = libraryDocs.length === 0;
   const blocked = data?.chatBlocked ?? true;
   const conversationStarted = data ? hasConversation(data.messages) : false;
-  const anyUpdating = selectedDocs.some((d) => d.status === "updating");
-
   const showUploadSelectButton = !libraryEmpty;
 
   return (
@@ -188,13 +167,6 @@ export function ChatView() {
               documents={selectedDocs}
               onRemove={removeDocumentFromChat}
             />
-
-            {anyUpdating ? (
-              <div className="mx-6 mt-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 md:mx-10">
-                Updating document… Questions are paused until processing
-                finishes.
-              </div>
-            ) : null}
 
             {error ? (
               <div className="mx-6 mt-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800 md:mx-10">

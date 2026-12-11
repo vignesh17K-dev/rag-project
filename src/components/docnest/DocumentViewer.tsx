@@ -1,32 +1,29 @@
 "use client";
 
-import type { DocumentSummary } from "@/lib/api/types";
-import { ApiError, apiClient } from "@/lib/api/client";
+import type { Document } from "@/lib/api/types";
+import { documentsApi } from "@/lib/api/documents";
+import { ApiError } from "@/lib/api/client";
 import { IconArrowLeft } from "@tabler/icons-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 export function DocumentViewer({ documentId }: { documentId: string }) {
-  const [doc, setDoc] = useState<DocumentSummary | null>(null);
+  const [doc, setDoc] = useState<Document | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [textPreview, setTextPreview] = useState<string | null>(null);
 
-  const fileUrl = `/api/documents/${documentId}/file`;
+  const fileUrl = documentsApi.fileUrl(documentId);
+  debugger;
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const res = await apiClient.get<{ document: DocumentSummary }>(
-          `/api/documents/${documentId}`
-        );
+        const res = await documentsApi.get_document_details(documentId);
         if (!active) return;
         setDoc(res.document);
-        if (res.document.fileType === "TXT") {
-          const fileRes = await fetch(fileUrl, { credentials: "include" });
-          if (fileRes.ok) {
-            setTextPreview(await fileRes.text());
-          }
+        if (res.document.document_type === "txt") {
+          setTextPreview(await documentsApi.fetchFileText(documentId));
         }
       } catch (e) {
         if (!active) return;
@@ -52,11 +49,11 @@ export function DocumentViewer({ documentId }: { documentId: string }) {
         </Link>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">
-            {doc?.originalName ?? "Document"}
+            {doc?.name ?? "Document"}
           </p>
           {doc ? (
-            <p className="text-xs text-muted">
-              {doc.fileType} · {(doc.size / 1024).toFixed(1)} KB
+            <p className="text-xs uppercase text-muted">
+              {doc.document_type} · {(doc.size / 1024).toFixed(1)} KB
             </p>
           ) : null}
         </div>
@@ -80,9 +77,9 @@ export function DocumentViewer({ documentId }: { documentId: string }) {
         <p className="px-6 py-8 text-sm text-muted lg:px-10">
           This document is not ready to view yet ({doc.status}).
         </p>
-      ) : doc.fileType === "PDF" ? (
+      ) : doc.document_type === "pdf" ? (
         <iframe
-          title={doc.originalName}
+          title={doc.name}
           src={fileUrl}
           className="min-h-[calc(100vh-8rem)] w-full flex-1 border-0 bg-gray-100"
         />

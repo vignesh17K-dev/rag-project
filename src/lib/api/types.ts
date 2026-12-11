@@ -4,29 +4,38 @@ export type UserPublic = {
   email: string;
 };
 
-export type DocumentStatus =
-  | "processing"
-  | "ready"
-  | "failed"
-  | "updating";
+export type DocumentStatus = "ready" | "failed";
 
-export type ProcessingStage = "extracting" | "indexing" | null;
+export type DocumentError = {
+  code: string;
+  message: string;
+};
 
-export type DocumentFileType = "PDF" | "TXT";
-
-export type DocumentSummary = {
+export type Document = {
   id: string;
-  originalName: string;
-  fileType: DocumentFileType;
-  mimeType: string;
+  name: string;
+  document_type: "pdf" | "txt";
+  mime_type: string;
   size: number;
   status: DocumentStatus;
-  processingStage: ProcessingStage;
-  activeVersionId: string | null;
-  versionNumber: number;
-  error: string | null;
-  createdAt: string;
-  updatedAt: string;
+  version: number;
+  error: DocumentError | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DocumentsListResponse = {
+  documents: Document[];
+};
+
+export type DocumentResponse = {
+  document: Document;
+};
+
+export type DocumentDeleteResponse = {
+  id: string;
+  status: "deleting";
+  message: string;
 };
 
 export type SourceCitation = {
@@ -69,10 +78,17 @@ export type AskResponse = {
   message: ChatMessage;
 };
 
-export type ApiErrorBody = {
+export type ApiStructuredErrorBody = {
+  error: { code: string; message: string };
+  details?: unknown;
+};
+
+export type ApiLegacyErrorBody = {
   error: string;
   details?: unknown;
 };
+
+export type ApiErrorBody = ApiStructuredErrorBody | ApiLegacyErrorBody;
 
 /** POST /api/auth/login | signup; GET /api/auth/me */
 export type AuthUserResponse = {

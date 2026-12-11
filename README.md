@@ -85,7 +85,7 @@ server/                  Express API (auth, documents, Supabase storage)
 **Documents** (requires Supabase bucket + env)
 
 1. Upload PDF or TXT → immediate `ready`.
-2. Second upload → `409 DOCUMENT_LIMIT_REACHED`.
+2. Upload a second file → both appear in the list.
 3. Replace → `ready` with higher `version`.
 4. Delete → removed from list; metadata/file return 404.
 5. Sign in as another user → cannot access the first user’s document id (404).

@@ -8,6 +8,16 @@ const envSchema = z.object({
     .string()
     .min(32, "SESSION_SECRET must be at least 32 characters"),
   WEB_ORIGIN: z.string().url().default("http://localhost:3000"),
+  SUPABASE_URL: z.string().url("SUPABASE_URL is required"),
+  SUPABASE_SERVICE_ROLE_KEY: z
+    .string()
+    .min(1, "SUPABASE_SERVICE_ROLE_KEY is required"),
+  SUPABASE_DOCUMENTS_BUCKET: z.string().min(1).default("documents"),
+  DOCUMENT_MAX_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(10 * 1024 * 1024),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

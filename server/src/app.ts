@@ -5,6 +5,7 @@ import type { AppConfig } from "./config.js";
 import { errorHandler } from "./middleware/errors.js";
 import { assertTrustedOrigin } from "./middleware/origin.js";
 import { createAuthRouter } from "./routes/auth.js";
+import { createDocumentRouter } from "./routes/document.js";
 import { healthRouter } from "./routes/health.js";
 
 export function createApp(config: AppConfig) {
@@ -17,10 +18,17 @@ export function createApp(config: AppConfig) {
   app.use(cookieParser());
   //routes
   app.use("/api", healthRouter);
+  //auth api routes
   app.use(
     "/api",
     assertTrustedOrigin(config.WEB_ORIGIN),
     createAuthRouter(config)
+  );
+  //document api routes
+  app.use(
+    "/api",
+    assertTrustedOrigin(config.WEB_ORIGIN),
+    createDocumentRouter(config)
   );
 
   app.use((_req, res) => {

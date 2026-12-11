@@ -4,14 +4,32 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
 
 export class ApiError extends Error {
   status: number;
+  code?: string;
   details?: unknown;
 
-  constructor(status: number, message: string, details?: unknown) {
+  constructor(
+    status: number,
+    message: string,
+    details?: unknown,
+    code?: string
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.details = details;
+    this.code = code;
   }
+}
+
+function isStructuredError(
+  body: ApiErrorBody
+): body is { error: { code: string; message: string }; details?: unknown } {
+  return (
+    typeof body.error === "object" &&
+    body.error !== null &&
+    "code" in body.error &&
+    "message" in body.error
+  );
 }
 
 async function parseError(res: Response): Promise<ApiError> {
@@ -21,11 +39,19 @@ async function parseError(res: Response): Promise<ApiError> {
   } catch {
     return new ApiError(res.status, res.statusText || "Request failed");
   }
-  return new ApiError(
-    res.status,
-    body.error || res.statusText || "Request failed",
-    body.details
-  );
+  if (body && isStructuredError(body)) {
+    return new ApiError(
+      res.status,
+      body.error.message,
+      body.details,
+      body.error.code
+    );
+  }
+  const legacyMessage =
+    typeof body?.error === "string"
+      ? body.error
+      : res.statusText || "Request failed";
+  return new ApiError(res.status, legacyMessage, body?.details);
 }
 
 async function request<T>(

@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import type { DocumentSummary } from "@/lib/api/types";
+import type { Document } from "@/lib/api/types";
+import { documentsApi } from "@/lib/api/documents";
 import { ApiError, apiClient } from "@/lib/api/client";
 import {
   IconDotsVertical,
@@ -20,39 +21,28 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-function processingLabel(doc: DocumentSummary): string | null {
-  if (doc.status === "processing" || doc.status === "updating") {
-    if (doc.processingStage === "extracting") return "Extracting text";
-    if (doc.processingStage === "indexing") return "Indexing";
-    return doc.status === "updating" ? "Updating" : "Processing";
-  }
+function statusSublabel(doc: Document): string | null {
   if (doc.status === "ready") return "Upload complete";
-  return doc.error;
+  return doc.error?.message ?? null;
 }
 
 export function DocumentsView() {
   const router = useRouter();
-  const [documents, setDocuments] = useState<DocumentSummary[]>([]);
+  const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [replaceTarget, setReplaceTarget] = useState<DocumentSummary | null>(
-    null
-  );
-  const [deleteTarget, setDeleteTarget] = useState<DocumentSummary | null>(
-    null
-  );
+  const [replaceTarget, setReplaceTarget] = useState<Document | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Document | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [chatLoading, setChatLoading] = useState(false);
 
 
   const load = useCallback(async () => {
     try {
-      const data = await apiClient.get<{ documents: DocumentSummary[] }>(
-        "/api/documents"
-      );
+      const data = await documentsApi.list_documents();
       setDocuments(data.documents);
       setSelectedIds((prev) => {
         const next = new Set<string>();
@@ -74,9 +64,7 @@ export function DocumentsView() {
     let active = true;
     (async () => {
       try {
-        const data = await apiClient.get<{ documents: DocumentSummary[] }>(
-          "/api/documents"
-        );
+        const data = await documentsApi.list_documents();
         if (!active) return;
         setDocuments(data.documents);
         setError(null);
@@ -94,23 +82,13 @@ export function DocumentsView() {
     };
   }, []);
 
-  const anyProcessing = documents.some(
-    (d) => d.status === "processing" || d.status === "updating"
-  );
-
-  useEffect(() => {
-    if (!anyProcessing) return;
-    const timer = setInterval(load, 2000);
-    return () => clearInterval(timer);
-  }, [anyProcessing, load]);
-
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return documents;
     return documents.filter(
       (d) =>
-        d.originalName.toLowerCase().includes(q) ||
-        d.fileType.toLowerCase().includes(q)
+        d.name.toLowerCase().includes(q) ||
+        d.document_type.toLowerCase().includes(q)
     );
   }, [documents, search]);
 
@@ -124,7 +102,7 @@ export function DocumentsView() {
     readyFiltered.length > 0 &&
     readyFiltered.every((d) => selectedIds.has(d.id));
 
-  function toggleRow(id: string, doc: DocumentSummary) {
+  function toggleRow(id: string, doc: Document) {
     if (doc.status !== "ready") return;
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -152,35 +130,23 @@ export function DocumentsView() {
 
   async function uploadFiles(files: File[]) {
     for (const file of files) {
-      const form = new FormData();
-      form.set("file", file);
-      await apiClient.postForm("/api/documents", form);
+      await documentsApi.upload_document(file);
     }
     await load();
   }
 
   async function replaceFile(files: File[]) {
     if (!replaceTarget || files.length === 0) return;
-    const form = new FormData();
-    form.set("file", files[0]);
-    await apiClient.put(
-      `/api/documents/${replaceTarget.id}/content`,
-      form
-    );
+    await documentsApi.upload_replace_document(replaceTarget.id, files[0]);
     setReplaceTarget(null);
     await load();
   }
 
   async function deleteDoc() {
     if (!deleteTarget) return;
-    await apiClient.delete(`/api/documents/${deleteTarget.id}`);
+    await documentsApi.delete_document(deleteTarget.id);
     setDeleteTarget(null);
     setMenuOpenId(null);
-    await load();
-  }
-
-  async function retry(doc: DocumentSummary) {
-    await apiClient.post(`/api/documents/${doc.id}/retry`);
     await load();
   }
 
@@ -320,7 +286,7 @@ export function DocumentsView() {
                           checked={selectedIds.has(doc.id)}
                           disabled={doc.status !== "ready"}
                           onChange={() => toggleRow(doc.id, doc)}
-                          aria-label={`Select ${doc.originalName}`}
+                          aria-label={`Select ${doc.name}`}
                         />
                       </td>
                       <td className="px-4 py-3">
@@ -333,28 +299,31 @@ export function DocumentsView() {
                               href={`/documents/${doc.id}`}
                               className="truncate font-medium text-primary hover:underline"
                             >
-                              {doc.originalName}
+                              {doc.name}
                             </Link>
                           ) : (
                             <span className="truncate font-medium text-muted">
-                              {doc.originalName}
+                              {doc.name}
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="hidden px-4 py-3 text-muted sm:table-cell">
-                        {doc.fileType}
+                      <td className="hidden px-4 py-3 uppercase text-muted sm:table-cell">
+                        {doc.document_type}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                           <StatusBadge
                             status={doc.status}
-                            sublabel={processingLabel(doc)}
+                            sublabel={statusSublabel(doc)}
                           />
                           {doc.status === "failed" ? (
                             <button
                               type="button"
-                              onClick={() => retry(doc)}
+                              onClick={() => {
+                                setMenuOpenId(null);
+                                setReplaceTarget(doc);
+                              }}
                               className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                             >
                               <IconRefresh className="h-3 w-3" stroke={1.75} />
@@ -381,10 +350,6 @@ export function DocumentsView() {
                             <button
                               type="button"
                               className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-gray-50 disabled:opacity-50"
-                              disabled={
-                                doc.status === "processing" ||
-                                doc.status === "updating"
-                              }
                               onClick={() => {
                                 setMenuOpenId(null);
                                 setReplaceTarget(doc);
@@ -445,7 +410,7 @@ export function DocumentsView() {
         <p className="text-sm text-muted">
           Delete{" "}
           <span className="font-medium text-foreground">
-            {deleteTarget?.originalName}
+            {deleteTarget?.name}
           </span>
           ? This removes it from your library and chat selection.
         </p>

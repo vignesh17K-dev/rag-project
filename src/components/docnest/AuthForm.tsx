@@ -205,7 +205,7 @@ function AuthHeader({ title }: { title: string }) {
     <div className="mb-2">
       <h1 className="text-xl font-semibold">{title}</h1>
       <p className="text-sm text-muted">
-        Private chat with a single uploaded document.
+        Private chat with your uploaded documents.
       </p>
     </div>
   );
