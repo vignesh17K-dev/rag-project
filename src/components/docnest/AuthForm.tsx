@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/Button";
 import { FieldError } from "@/components/ui/FieldError";
 import { Input } from "@/components/ui/Input";
 import { PasswordInput } from "@/components/docnest/PasswordInput";
-import { setMockLoggedIn } from "@/lib/mock/auth-client";
+import { authApi } from "@/lib/api/auth";
+import { ApiError } from "@/lib/api/client";
 import {
   signInSchema,
   signUpSchema,
@@ -47,9 +48,13 @@ export function SignInForm() {
     setErrors({});
     setLoading(true);
     try {
-      setMockLoggedIn();
+      await authApi.login(parsed.data);
       router.push("/documents");
       router.refresh();
+    } catch (err) {
+      setServerError(
+        err instanceof ApiError ? err.message : "Sign in failed"
+      );
     } finally {
       setLoading(false);
     }
@@ -118,9 +123,13 @@ export function SignUpForm() {
     setErrors({});
     setLoading(true);
     try {
-      setMockLoggedIn();
+      await authApi.signup(parsed.data);
       router.push("/documents");
       router.refresh();
+    } catch (err) {
+      setServerError(
+        err instanceof ApiError ? err.message : "Sign up failed"
+      );
     } finally {
       setLoading(false);
     }

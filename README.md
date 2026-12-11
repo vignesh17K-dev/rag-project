@@ -1,65 +1,79 @@
-# DocNest (frontend MVP)
+# DocNest
 
 Icons: [Tabler Icons](https://tabler.io/icons) via `@tabler/icons-react`.
 
-Private “chat with your document” UI built with **Next.js App Router**, **Tailwind CSS**, and **TypeScript**. This milestone is **frontend-only**: mock `/api/*` Route Handlers and an **in-memory store** implement the same JSON shapes as the [implementation brief](docs/DocNest_Cursor_Phased_Plan.md), so you can later point the client at a real Express API without rewriting the UI.
+Next.js UI + **Express/MongoDB auth API** ([implementation brief](docs/DocNest_Cursor_Phased_Plan.md)). **Only authentication endpoints are implemented**; documents and chat APIs are not wired yet (UI screens remain for later phases).
 
-## Product rules (MVP)
+## API (Express `server/`)
 
-- One user → **one chat** (many turns); **multiple documents** in the library.
-- Select **ready** documents on the Documents table, then **Chat with selected**.
-- No chat list or multi-thread UI (see `docs/designs/` mockups).
-- Mock answers use keyword/heuristic matching against fixture excerpts and uploaded TXT content—not real RAG.
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/health` | Liveness |
+| `POST` | `/api/auth/signup` | Create account + session cookie |
+| `POST` | `/api/auth/login` | Login + rotate session |
+| `POST` | `/api/auth/logout` | Invalidate session |
+| `GET` | `/api/auth/me` | Current user |
 
-## Auth (mock)
+Sessions use HttpOnly `docnest_session` cookies (signed token + MongoDB record).
 
-Signup/sign-in **do not call a real auth backend**. Submitting the form sets a `docnest_mock_auth` cookie and signs you in as the user in `src/lib/mock/user.ts`. Document/chat mock APIs run as that same user. Routes under `src/app/api/auth/login|signup|logout` return `501` (disabled).
+## Frontend ↔ auth API
+
+```text
+Sign-in / sign-up (client)     authApi.login | signup  →  POST :3000/api/auth/*
+Logout (sidebar)               authApi.logout          →  POST :3000/api/auth/logout
+Protected layout (server)      getCurrentUser()        →  Mongo + same session cookie
+
+Next rewrite (:3000)  ──API_PROXY_URL──►  Express (:4000)  →  usercontroller
+```
+
+| Layer | File | Role |
+| --- | --- | --- |
+| UI | `src/components/docnest/AuthForm.tsx` | Calls `authApi` on submit |
+| UI | `src/components/docnest/AppSidebar.tsx` | `authApi.logout()` |
+| Client API | `src/lib/api/auth.ts` | Typed paths + `apiClient` (`credentials: "include"`) |
+| Proxy | `next.config.ts` | `/api/*` → `API_PROXY_URL` |
+| Server pages | `src/lib/server/auth.ts` | `getCurrentUser()` for `/documents` guard |
+
+Use **`npm run dev`** (web + API). `.env.local` must include `MONGODB_URI`, `SESSION_SECRET`, and `API_PROXY_URL=http://localhost:4000`.
 
 ## Run locally
 
 ```bash
 npm install
-cp .env.example .env.local   # optional; SESSION_SECRET placeholder
+cp .env.example .env.local
+# MongoDB running locally, then:
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+- Web: [http://localhost:3000](http://localhost:3000)
+- API: [http://localhost:4000](http://localhost:4000)
+
+`npm run dev` starts Next and the API. Next proxies `/api/*` to the API when `API_PROXY_URL` is set.
+
+**Web only:** `npm run dev:web` (auth calls will fail unless the API is running separately and proxied).
 
 ## Environment variables
 
 | Variable | Purpose |
 | --- | --- |
-| `SESSION_SECRET` | Documented for future signed sessions (mock uses opaque in-memory session IDs today). |
-| `NEXT_PUBLIC_API_URL` | When set, `apiClient` calls an external API origin instead of same-origin handlers. |
+| `MONGODB_URI` | Mongo connection string |
+| `SESSION_SECRET` | HMAC signing secret (min 32 chars) |
+| `API_PROXY_URL` | Next rewrite target (e.g. `http://localhost:4000`) |
+| `WEB_ORIGIN` | CORS / Origin check for the API |
+| `NEXT_PUBLIC_API_URL` | Optional direct browser API origin |
+| `PORT` | API port (default `4000`) |
 
 ## Architecture
 
 ```text
-src/app/(auth)     Sign-in / sign-up
-src/app/(app)      Protected shell (Documents, Chat)
-src/app/api        Mock Route Handlers
-src/lib/api        Shared types + apiClient (credentials: include)
-src/lib/server     In-memory store, session cookies, mock RAG
+src/app/(auth)           Sign-in / sign-up (calls /api/auth/*)
+src/app/(app)            Protected shell — Documents/Chat UI (no backing APIs yet)
+src/lib/server/mongo/    User + Session models, session helpers (shared with Express)
+server/                  Express auth API
 ```
 
-**Swap to Express later:** set `NEXT_PUBLIC_API_URL`, implement the same routes/types on the backend, then remove or gate `src/app/api/**` and `src/lib/server/store.ts`.
+## Manual test (auth)
 
-## Mock limitations
-
-- Data resets when the dev server restarts.
-- PDF text is **simulated** (not parsed); TXT files use real file text.
-- `POST /api/documents/:id/retry` is a mock-only helper to re-run failed processing.
-- No file download endpoint (`GET .../file`) in this MVP.
-
-## Manual test checklist
-
-1. **Auth:** Sign up, refresh (stay signed in), log out (blocked from `/documents`).
-2. **Upload:** Valid PDF/TXT; reject >10 MB or wrong type; filename containing `fail` forces failed status.
-3. **Isolation:** Second browser account cannot read another user’s document ID.
-4. **Chat:** Ask about “refund” → cited answer; nonsense → insufficient information.
-5. **Replace:** Upload replacement → banner “Updating…”, version divider, refund window changes (30 → 15 days in fixtures).
-6. **Delete:** Confirm → system message, composer disabled, prior assistant sources removed from API.
-
-## Design references
-
-Mock screenshots live under `docs/designs/`. The MVP uses a single document card and single `/chat` route (not the multi-chat screens in `04_document_selection.png`).
+1. Sign up → land on `/documents` (data loads will fail until document APIs exist).
+2. Refresh → still signed in (session cookie + Mongo).
+3. Log out → redirected to sign-in; `/documents` redirects to sign-in.

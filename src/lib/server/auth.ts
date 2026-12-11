@@ -1,23 +1,60 @@
-import type { UserPublic } from "@/lib/api/types";
-import { MOCK_AUTH_COOKIE, MOCK_USER } from "@/lib/mock/user";
+import type { AuthUserResponse, UserPublic } from "@/lib/api/types";
 import { cookies } from "next/headers";
+import { connectDb } from "@/lib/server/mongo/connect";
+import {
+  resolveUserFromSessionCookie,
+  SESSION_COOKIE,
+} from "@/lib/server/mongo/session";
 
-/**
- * Mock auth only — real session/signup routes are disabled under `src/app/api/auth/`.
- */
-
-export async function getCurrentUser(): Promise<UserPublic | null> {
-  const jar = await cookies();
-  if (jar.get(MOCK_AUTH_COOKIE)?.value === "1") {
-    return MOCK_USER;
-  }
-  return null;
+function sessionSecret(): string | null {
+  const secret = process.env.SESSION_SECRET;
+  return secret && secret.length >= 32 ? secret : null;
 }
 
-/** Mock API handlers always run as the demo user. */
-export function requireUserFromRequest(req: Request): UserPublic {
-  void req;
-  return MOCK_USER;
+async function resolveCurrentUserFromCookies(): Promise<UserPublic | null> {
+  const secret = sessionSecret();
+  const uri = process.env.MONGODB_URI;
+  if (!secret || !uri) return null;
+
+  const jar = await cookies();
+  const value = jar.get(SESSION_COOKIE)?.value;
+  if (!value) return null;
+
+  await connectDb(uri);
+  return resolveUserFromSessionCookie(value, secret);
+}
+
+export async function getCurrentUser(): Promise<UserPublic | null> {
+  return resolveCurrentUserFromCookies();
+}
+
+/** Server Components: call Express `GET /api/auth/me` via Next (rewrite) or direct API URL. */
+export async function getAuthMe(): Promise<UserPublic | null> {
+  const jar = await cookies();
+  const cookieHeader = jar
+    .getAll()
+    .map((c) => `${c.name}=${c.value}`)
+    .join("; ");
+
+  const origin =
+    process.env.WEB_ORIGIN ??
+    process.env.NEXT_PUBLIC_APP_URL ??
+    "http://localhost:3000";
+
+  const res = await fetch(`${origin}/api/auth/me`, {
+    headers: cookieHeader ? { cookie: cookieHeader } : {},
+    cache: "no-store",
+  });
+
+  if (res.status === 401) {
+    return null;
+  }
+  if (!res.ok) {
+    return null;
+  }
+
+  const body = (await res.json()) as AuthUserResponse;
+  return body.user;
 }
 
 export type UnauthorizedError = Error & { status: 401 };

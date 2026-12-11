@@ -2,7 +2,7 @@
 
 import type { UserPublic } from "@/lib/api/types";
 import { Avatar } from "@/components/ui/Avatar";
-import { clearMockLoggedIn } from "@/lib/mock/auth-client";
+import { authApi } from "@/lib/api/auth";
 import { cn } from "@/lib/utils";
 import {
   IconFileDescription,
@@ -22,7 +22,7 @@ export function AppSidebar({ user }: { user: UserPublic }) {
   async function logout() {
     setLoggingOut(true);
     try {
-      clearMockLoggedIn();
+      await authApi.logout();
       router.push("/sign-in");
       router.refresh();
     } finally {

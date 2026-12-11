@@ -73,3 +73,8 @@ export type ApiErrorBody = {
   error: string;
   details?: unknown;
 };
+
+/** POST /api/auth/login | signup; GET /api/auth/me */
+export type AuthUserResponse = {
+  user: UserPublic;
+};

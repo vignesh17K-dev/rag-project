@@ -1,5 +1,5 @@
 import { AppSidebar } from "@/components/docnest/AppSidebar";
-import { getCurrentUser } from "@/lib/server/auth";
+import { getAuthMe } from "@/lib/server/auth";
 import { redirect } from "next/navigation";
 
 export const instant = false;
@@ -9,7 +9,8 @@ export default async function AppShellLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const user = await getCurrentUser();
+  const user = await getAuthMe();
+  console.log(user);
   if (!user) {
     redirect("/sign-in");
   }
