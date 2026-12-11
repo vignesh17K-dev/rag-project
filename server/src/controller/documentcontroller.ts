@@ -247,7 +247,8 @@ export function createDocumentController(
 
         try {
           // Remove prior vectors for this document, then re-index (simple replace).
-          await getPineconeIndex(config).deleteMany({
+          const index = await getPineconeIndex(config);
+          await index.deleteMany({
             filter: {
               owner_id: { $eq: userId },
               document_id: { $eq: doc.documentId },
@@ -324,7 +325,8 @@ export function createDocumentController(
       await storage.removePaths([doc.storagePath]);
 
       try {
-        await getPineconeIndex(config).deleteMany({
+        const index = await getPineconeIndex(config);
+        await index.deleteMany({
           filter: {
             owner_id: { $eq: userId },
             document_id: { $eq: documentId },

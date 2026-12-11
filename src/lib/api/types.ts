@@ -65,7 +65,25 @@ export type ChatDocumentMeta = {
   versionNumber: number;
 };
 
+export type ChatSummary = {
+  id: string;
+  title: string;
+  documentIds: string[];
+  messageCount: number;
+  updated_at: string;
+  created_at: string;
+};
+
+export type ChatsListResponse = {
+  chats: ChatSummary[];
+};
+
+export type ChatCreateResponse = {
+  chat: ChatSummary;
+};
+
 export type ChatMessagesResponse = {
+  chat: ChatSummary;
   messages: ChatMessage[];
   documents: ChatDocumentMeta[];
   chatBlocked: boolean;

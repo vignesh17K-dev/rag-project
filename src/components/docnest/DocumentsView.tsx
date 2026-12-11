@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import type { Document } from "@/lib/api/types";
 import { documentsApi } from "@/lib/api/documents";
-import { ApiError, apiClient } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/client";
 import {
   IconDotsVertical,
   IconFileText,
@@ -37,7 +37,6 @@ export function DocumentsView() {
   const [replaceTarget, setReplaceTarget] = useState<Document | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Document | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [chatLoading, setChatLoading] = useState(false);
 
 
   const load = useCallback(async () => {
@@ -150,22 +149,13 @@ export function DocumentsView() {
     await load();
   }
 
-  async function chatWithSelected() {
+  function chatWithSelected() {
     if (selectedReadyIds.length === 0) return;
-    setChatLoading(true);
-    try {
-      await apiClient.put("/api/chat/selection", {
-        documentIds: selectedReadyIds,
-      });
-      setSelectedIds(new Set());
-      router.push("/chat");
-    } catch (e) {
-      setError(
-        e instanceof ApiError ? e.message : "Could not start chat."
-      );
-    } finally {
-      setChatLoading(false);
-    }
+    setSelectedIds(new Set());
+    const qs = new URLSearchParams({
+      documentIds: selectedReadyIds.join(","),
+    });
+    router.push(`/chat/new?${qs.toString()}`);
   }
 
   const hasDocuments = documents.length > 0;
@@ -188,8 +178,7 @@ export function DocumentsView() {
               </Button>
               <Button
                 type="button"
-                disabled={selectedReadyIds.length === 0 || chatLoading}
-                loading={chatLoading}
+                disabled={selectedReadyIds.length === 0}
                 onClick={chatWithSelected}
               >
                 <IconMessage className="h-4 w-4" stroke={1.75} />

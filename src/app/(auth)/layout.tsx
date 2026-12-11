@@ -1,4 +1,4 @@
-import { getCurrentUser } from "@/lib/server/auth";
+import { getAuthMe } from "@/lib/server/auth";
 import { IconSparkles } from "@tabler/icons-react";
 import { redirect } from "next/navigation";
 
@@ -9,7 +9,9 @@ export default async function AuthLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const user = await getCurrentUser();
+  // Prefer Express /api/auth/me (same as app shell) so this layout
+  // does not open Mongo/mongoose during Next prerender.
+  const user = await getAuthMe();
   if (user) {
     redirect("/documents");
   }

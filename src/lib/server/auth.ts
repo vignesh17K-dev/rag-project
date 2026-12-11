@@ -1,5 +1,6 @@
 import type { AuthUserResponse, UserPublic } from "@/lib/api/types";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { connectDb } from "@/lib/server/mongo/connect";
 import {
   resolveUserFromSessionCookie,
@@ -20,6 +21,9 @@ async function resolveCurrentUserFromCookies(): Promise<UserPublic | null> {
   const value = jar.get(SESSION_COOKIE)?.value;
   if (!value) return null;
 
+  // Mongoose reads the clock during connect; wait for the request first
+  // so Cache Components prerender does not hit Date.now().
+  await connection();
   await connectDb(uri);
   return resolveUserFromSessionCookie(value, secret);
 }

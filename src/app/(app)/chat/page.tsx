@@ -1,5 +1,5 @@
-import { ChatView } from "@/components/docnest/ChatView";
+import { ChatsListView } from "@/components/docnest/ChatsListView";
 
 export default function ChatPage() {
-  return <ChatView />;
+  return <ChatsListView />;
 }

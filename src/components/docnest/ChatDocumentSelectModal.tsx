@@ -101,9 +101,9 @@ export function ChatDocumentSelectModal({
 
   return (
     <>
-      <Modal open title="Start a new chat" onClose={onClose}>
+      <Modal open title="Select documents" onClose={onClose}>
         <p className="-mt-2 mb-4 text-sm text-muted">
-          Choose the documents you want to chat with.
+          Choose or upload the documents you want to chat with.
         </p>
         <Button
           type="button"
@@ -174,7 +174,7 @@ export function ChatDocumentSelectModal({
               loading={confirming}
               onClick={startChat}
             >
-              Start chat
+              Use selected
             </Button>
           </div>
         </div>

@@ -5,6 +5,7 @@ import type { AppConfig } from "./config.js";
 import { errorHandler } from "./middleware/errors.js";
 import { assertTrustedOrigin } from "./middleware/origin.js";
 import { createAuthRouter } from "./routes/auth.js";
+import { createChatRouter } from "./routes/chat.js";
 import { createDocumentRouter } from "./routes/document.js";
 import { healthRouter } from "./routes/health.js";
 
@@ -29,6 +30,12 @@ export function createApp(config: AppConfig) {
     "/api",
     assertTrustedOrigin(config.WEB_ORIGIN),
     createDocumentRouter(config)
+  );
+  //chat api routes
+  app.use(
+    "/api",
+    assertTrustedOrigin(config.WEB_ORIGIN),
+    createChatRouter(config)
   );
 
   app.use((_req, res) => {

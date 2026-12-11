@@ -88,7 +88,7 @@ export async function ingestDocument(args: {
 
   //embedding
   const embeddings = createEmbeddings(args.config);
-  const pineconeIndex = getPineconeIndex(args.config);
+  const pineconeIndex = await getPineconeIndex(args.config);
 
   //storing in pinecone
   await PineconeStore.fromDocuments(chunks, embeddings, {

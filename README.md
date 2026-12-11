@@ -25,10 +25,12 @@ Sessions use HttpOnly `docnest_session` cookies (signed token + MongoDB record).
 Document files are stored in a **private Supabase Storage** bucket; MongoDB holds metadata. On upload/replace the API also runs the Python-style pipeline sync:
 
 ```text
-load file → RecursiveCharacterTextSplitter(1000, 200) → Gemini embeddings → PineconeStore.fromDocuments
+load file → RecursiveCharacterTextSplitter(1000, 200) → Ollama embeddings → PineconeStore.fromDocuments
 ```
 
 See `server/src/services/rag/` (`createStore.ts`, `ingestion.ts`, `retrieve.ts`). Use `retrieve({ query, config })` for similarity search. No worker/jobs.
+
+Requires local Ollama with the embedding model pulled, e.g. `ollama pull nomic-embed-text`.
 
 ## Frontend ↔ API
 
@@ -38,7 +40,7 @@ Documents UI                 apiClient                 →  /api/documents*
 Next rewrite (:3000)  ──API_PROXY_URL──►  Express (:4000)
 ```
 
-Use **`npm run dev`** (web + API). `.env.local` needs MongoDB, session secret, API proxy, Supabase, `GEMINI_API_KEY`, and Pinecone credentials (see `.env.example`).
+Use **`npm run dev`** (web + API). `.env.local` needs MongoDB, session secret, API proxy, Supabase, Ollama (optional URL/model), and Pinecone credentials (see `.env.example`).
 
 ## Run locally
 
@@ -68,6 +70,11 @@ npm run dev
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role key (server only; never expose to browser) |
 | `SUPABASE_DOCUMENTS_BUCKET` | Storage bucket name (default `documents`) |
 | `DOCUMENT_MAX_BYTES` | Per-file upload cap (default 10 MB) |
+| `OLLAMA_BASE_URL` | Ollama server (default `http://127.0.0.1:11434`) |
+| `OLLAMA_EMBEDDING_MODEL` | Embedding model (default `nomic-embed-text`) |
+| `EMBEDDING_DIMENSION` | Must match Pinecone index (default 768) |
+| `PINECONE_API_KEY` | Pinecone API key |
+| `PINECONE_INDEX_NAME` | Existing Pinecone index name |
 | `NEXT_PUBLIC_API_URL` | Optional direct browser API origin |
 | `PORT` | API port (default `4000`) |
 
