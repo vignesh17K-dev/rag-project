@@ -16,7 +16,10 @@ import { DocumentModel } from "../../../src/lib/server/mongo/models/Document.js"
 import type { AppConfig } from "../config.js";
 import { requireParam } from "../lib/params.js";
 import { ApiError } from "../middleware/errors.js";
-import { answerQuestion } from "../services/rag/answer.js";
+import {
+  streamAnswer,
+  type ChatHistoryTurn,
+} from "../services/rag/answer.js";
 
 function ownerObjectId(userId: string) {
   return new mongoose.Types.ObjectId(userId);
@@ -301,6 +304,21 @@ export function createChatController(config: AppConfig) {
     }
   }
 
+  //if document is updated remove don't pass previous messages to llm
+  function buildHistory(chat: ChatMongo): ChatHistoryTurn[] {
+    const turns: ChatHistoryTurn[] = [];
+    for (const message of chat.messages) {
+      if (message.role !== "user" && message.role !== "assistant") continue;
+      if (message.label === "previous_version") continue;
+      turns.push({ role: message.role, content: message.content });
+    }
+    return turns.slice(-10);
+  }
+
+  function writeSse(res: Response, payload: unknown) {
+    res.write(`data: ${JSON.stringify(payload)}\n\n`);
+  }
+
   async function post_chat_message(
     req: Request,
     res: Response,
@@ -336,25 +354,7 @@ export function createChatController(config: AppConfig) {
         );
       }
 
-      let ragResult: Awaited<ReturnType<typeof answerQuestion>>;
-      try {
-        ragResult = await answerQuestion({
-          question,
-          ownerId: userId,
-          documentIds: readySelected.map((d) => d.id),
-          config,
-        });
-      } catch (err) {
-        console.error("RAG answer failed:", err);
-        throw new ApiError(
-          502,
-          "RAG_FAILED",
-          err instanceof Error
-            ? `Could not generate an answer: ${err.message.slice(0, 200)}`
-            : "Could not generate an answer from the documents."
-        );
-      }
-
+      const history = buildHistory(chat);
       const now = new Date();
       const userMessage = {
         id: generateMessageId(),
@@ -362,29 +362,75 @@ export function createChatController(config: AppConfig) {
         content: question,
         createdAt: now,
       };
-      const assistantMessage = {
-        id: generateMessageId(),
-        role: "assistant" as const,
-        content: ragResult.answer,
-        sources: ragResult.sources,
-        createdAt: new Date(),
-      };
+      const assistantMessageId = generateMessageId();
 
-      chat.messages.push(userMessage, assistantMessage);
+      chat.messages.push(userMessage);
       if (chat.title === "New chat") {
         chat.title =
           question.length > 60 ? `${question.slice(0, 57)}...` : question;
       }
       await chat.save();
 
-      const savedAssistant = chat.messages[chat.messages.length - 1]!;
+      res.status(200);
+      res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+      res.setHeader("Cache-Control", "no-cache, no-transform");
+      res.setHeader("Connection", "keep-alive");
+      res.setHeader("X-Accel-Buffering", "no");
+      if (typeof (res as Response & { flushHeaders?: () => void }).flushHeaders ===
+        "function") {
+        (res as Response & { flushHeaders: () => void }).flushHeaders();
+      }
 
-      res.status(200).json({
-        answer: ragResult.answer,
-        sources: ragResult.sources,
-        message: toPublicChatMessage(savedAssistant),
-        status: "success",
+      writeSse(res, {
+        type: "meta",
+        assistantMessageId,
+        userMessageId: userMessage.id,
       });
+
+      let fullAnswer = "";
+      try {
+        const stream = streamAnswer({
+          question,
+          ownerId: userId,
+          documentIds: readySelected.map((d) => d.id),
+          history,
+          config,
+        });
+
+        for await (const token of stream) {
+          fullAnswer += token;
+          writeSse(res, { type: "token", text: token });
+        }
+
+        const answer = fullAnswer.trim();
+        chat.messages.push({
+          id: assistantMessageId,
+          role: "assistant",
+          content: answer,
+          sources: [],
+          createdAt: new Date(),
+        });
+        await chat.save();
+
+        const savedAssistant = chat.messages[chat.messages.length - 1]!;
+        writeSse(res, {
+          type: "done",
+          message: toPublicChatMessage(savedAssistant),
+          answer,
+          sources: [],
+        });
+        res.end();
+      } catch (err) {
+        console.error("RAG stream failed:", err);
+        writeSse(res, {
+          type: "error",
+          message:
+            err instanceof Error
+              ? `Could not generate an answer: ${err.message.slice(0, 200)}`
+              : "Could not generate an answer from the documents.",
+        });
+        res.end();
+      }
     } catch (err) {
       next(err);
     }

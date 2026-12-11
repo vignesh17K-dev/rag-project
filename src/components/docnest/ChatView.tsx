@@ -16,6 +16,8 @@ import {
   IconFileText,
   IconMessageCircle,
   IconSend,
+  IconSparkles,
+  IconUser,
 } from "@tabler/icons-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -97,6 +99,8 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
   const [selectOpen, setSelectOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
+  console.log(messages, 'messages')
+
   const applyChatPayload = useCallback((res: ChatMessagesPayload) => {
     setTitle(res.chat.title);
     setSelectedIds(res.chat.documentIds);
@@ -123,6 +127,7 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
               .map((d) => d.id)
           );
           setSelectedIds((prev) => prev.filter((id) => readyIds.has(id)));
+          setMessages([]);
           setError(null);
           return;
         }
@@ -211,45 +216,92 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
     setError(null);
     setInput("");
 
+    const optimisticUserId = `temp_user_${Date.now()}`;
+    const optimisticAssistantId = `temp_assistant_${Date.now()}`;
     const optimisticUser: ChatMessage = {
-      id: `temp_${Date.now()}`,
+      id: optimisticUserId,
       role: "user",
       content,
       createdAt: new Date().toISOString(),
     };
-    setMessages((prev) => [...prev, optimisticUser]);
+    const thinkingAssistant: ChatMessage = {
+      id: optimisticAssistantId,
+      role: "assistant",
+      content: "Thinking…",
+      createdAt: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, optimisticUser, thinkingAssistant]);
+
+    let assistantId = optimisticAssistantId;
 
     try {
+      let targetChatId = chatId;
       if (isDraft) {
         const created = await chatApi.create_chat({
           documentIds: selectedReadyIds,
         });
-        await chatApi.ask(created.chat.id, content);
-        router.replace(`/chat/${created.chat.id}`);
-        return;
+        targetChatId = created.chat.id;
       }
 
-      const res = await chatApi.ask(chatId!, content);
-      setMessages((prev) => {
-        const withoutTemp = prev.filter((m) => m.id !== optimisticUser.id);
-        return [
-          ...withoutTemp,
-          {
-            ...optimisticUser,
-            id: `local_${res.message.id}`,
-          },
-          res.message,
-        ];
+      await chatApi.askStream(targetChatId!, content, {
+        onMeta: ({ assistantMessageId, userMessageId }) => {
+          assistantId = assistantMessageId;
+          setMessages((prev) =>
+            prev.map((m) => {
+              if (m.id === optimisticUserId && userMessageId) {
+                return { ...m, id: userMessageId };
+              }
+              if (m.id === optimisticAssistantId) {
+                return { ...m, id: assistantMessageId };
+              }
+              return m;
+            })
+          );
+        },
+        onToken: (text) => {
+          setMessages((prev) =>
+            prev.map((m) => {
+              if (m.id !== assistantId && m.id !== optimisticAssistantId) {
+                return m;
+              }
+              if (m.content === "Thinking…") {
+                return { ...m, content: text };
+              }
+              return { ...m, content: m.content + text };
+            })
+          );
+        },
+        onDone: ({ message }) => {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantId || m.id === optimisticAssistantId
+                ? message
+                : m
+            )
+          );
+          setTitle((prev) =>
+            prev === "New chat"
+              ? content.length > 60
+                ? `${content.slice(0, 57)}...`
+                : content
+              : prev
+          );
+        },
       });
-      setTitle((prev) =>
-        prev === "New chat"
-          ? content.length > 60
-            ? `${content.slice(0, 57)}...`
-            : content
-          : prev
-      );
+
+      if (isDraft && targetChatId) {
+        router.replace(`/chat/${targetChatId}`);
+        return;
+      }
     } catch (e) {
-      setMessages((prev) => prev.filter((m) => m.id !== optimisticUser.id));
+      setMessages((prev) =>
+        prev.filter(
+          (m) =>
+            m.id !== optimisticUserId &&
+            m.id !== optimisticAssistantId &&
+            m.id !== assistantId
+        )
+      );
       setInput(content);
       setError(e instanceof ApiError ? e.message : "Could not send message.");
     } finally {
@@ -387,51 +439,49 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
                 }
 
                 const isPrevious = msg.label === "previous_version";
-                const showSources =
-                  msg.role === "assistant" &&
-                  !isPrevious &&
-                  Boolean(msg.sources?.length);
+                const isThinking =
+                  msg.role === "assistant" && msg.content === "Thinking…";
+                const isUser = msg.role === "user";
                 return (
                   <div
                     key={msg.id}
-                    className={`flex ${
-                      msg.role === "user" ? "justify-end" : "justify-start"
-                    } ${isPrevious ? "opacity-55" : ""}`}
+                    className={`flex items-end gap-2 ${isUser ? "justify-end" : "justify-start"
+                      } ${isPrevious ? "opacity-55" : ""}`}
                   >
+                    {!isUser ? (
+                      <div
+                        className="mb-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet-50 text-primary"
+                        aria-hidden
+                      >
+                        <IconSparkles className="h-4 w-4" stroke={1.75} />
+                      </div>
+                    ) : null}
                     <div
-                      className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm ${
-                        msg.role === "user"
+                      className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm ${isUser
                           ? "bg-primary text-white"
                           : "bg-gray-100 text-foreground"
-                      }`}
+                        }`}
                     >
                       {isPrevious ? (
                         <p className="mb-1 text-[10px] uppercase tracking-wide opacity-80">
                           Previous documents
                         </p>
                       ) : null}
-                      <p className="whitespace-pre-wrap">{msg.content}</p>
-                      {showSources ? (
-                        <ul className="mt-3 space-y-2 border-t border-sidebar-border/60 pt-2">
-                          {msg.sources!.map((source) => (
-                            <li
-                              key={source.citationId}
-                              className="text-xs text-muted"
-                            >
-                              <p className="font-medium text-foreground/80">
-                                {source.documentName}
-                                {source.page != null
-                                  ? ` · p. ${source.page}`
-                                  : ""}
-                              </p>
-                              <p className="mt-0.5 line-clamp-2">
-                                {source.excerpt}
-                              </p>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : null}
+                      <p
+                        className={`whitespace-pre-wrap ${isThinking ? "animate-pulse text-muted" : ""
+                          }`}
+                      >
+                        {msg.content}
+                      </p>
                     </div>
+                    {isUser ? (
+                      <div
+                        className="mb-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
+                        aria-hidden
+                      >
+                        <IconUser className="h-4 w-4" stroke={1.75} />
+                      </div>
+                    ) : null}
                   </div>
                 );
               })
@@ -450,7 +500,9 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
               placeholder={
                 chatBlocked
                   ? "Select ready documents to chat…"
-                  : "Ask about your documents…"
+                  : sending
+                    ? "Generating…"
+                    : "Ask about your documents…"
               }
               disabled={sending || loading || chatBlocked}
               className="min-w-0 flex-1 rounded-xl border border-sidebar-border bg-white px-4 py-2.5 text-sm outline-none focus:border-primary disabled:opacity-60"
