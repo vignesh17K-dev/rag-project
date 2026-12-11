@@ -35,7 +35,6 @@ export const documentsApi = {
   /** Same-origin path for iframe / links (session cookie on navigation). */
   fileUrl: (id: string, options?: { download?: boolean }) => {
     const base = `/api/documents_file/${id}`;
-    debugger;
     if (options?.download) {
       return `${base}?download=true`;
     }
