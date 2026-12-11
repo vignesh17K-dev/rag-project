@@ -22,7 +22,6 @@ const envSchema = z.object({
   INGESTION_CHUNK_SIZE: z.coerce.number().int().positive().default(1000),
   INGESTION_CHUNK_OVERLAP: z.coerce.number().int().min(0).default(200),
 
-  //env 
   PINECONE_API_KEY: z.string().min(1, "PINECONE_API_KEY is required"),
   PINECONE_INDEX_NAME: z.string().min(1, "PINECONE_INDEX_NAME is required"),
   SUPABASE_URL: z.string().url("SUPABASE_URL is required"),

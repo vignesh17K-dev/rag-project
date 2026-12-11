@@ -8,6 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { Toaster } from "sonner";
 
 type Theme = "light" | "dark";
 
@@ -56,7 +57,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+    <ThemeContext.Provider value={value}>
+      {children}
+      <Toaster
+        theme={theme}
+        richColors
+        closeButton
+        position="top-right"
+      />
+    </ThemeContext.Provider>
   );
 }
 

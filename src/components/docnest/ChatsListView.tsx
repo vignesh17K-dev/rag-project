@@ -16,6 +16,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
 
 function formatUpdated(iso: string): string {
   return new Date(iso).toLocaleString([], {
@@ -82,6 +83,14 @@ export function ChatsListView() {
     for (const file of files) {
       const res = await documentsApi.upload_document(file);
       ids.push(res.document.id);
+      if (res.document.status === "ready") {
+        toast.success(`${res.document.name} uploaded and indexed.`);
+      } else {
+        toast.error(
+          res.document.error?.message ??
+            `${res.document.name} uploaded but indexing failed.`
+        );
+      }
     }
     return ids;
   }

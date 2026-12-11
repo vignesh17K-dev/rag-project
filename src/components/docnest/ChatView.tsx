@@ -23,6 +23,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 
 type ChatViewProps = {
   chatId?: string;
@@ -273,6 +274,14 @@ export function ChatView({ chatId, initialDocumentIds = [] }: ChatViewProps) {
     for (const file of files) {
       const res = await documentsApi.upload_document(file);
       ids.push(res.document.id);
+      if (res.document.status === "ready") {
+        toast.success(`${res.document.name} uploaded and indexed.`);
+      } else {
+        toast.error(
+          res.document.error?.message ??
+            `${res.document.name} uploaded but indexing failed.`
+        );
+      }
     }
     const docsRes = await documentsApi.list_documents();
     setAllDocuments(docsRes.documents);
