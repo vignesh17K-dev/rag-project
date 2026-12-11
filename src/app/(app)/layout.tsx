@@ -10,7 +10,6 @@ export default async function AppShellLayout({
   children: React.ReactNode;
 }) {
   const user = await getAuthMe();
-  console.log(user);
   if (!user) {
     redirect("/sign-in");
   }

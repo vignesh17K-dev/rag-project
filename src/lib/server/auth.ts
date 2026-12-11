@@ -32,6 +32,14 @@ export async function getCurrentUser(): Promise<UserPublic | null> {
   return resolveCurrentUserFromCookies();
 }
 
+function appOrigin(): string {
+  if (process.env.WEB_ORIGIN) return process.env.WEB_ORIGIN;
+  if (process.env.NEXT_PUBLIC_APP_URL) return process.env.NEXT_PUBLIC_APP_URL;
+  // Vercel sets this automatically (no custom env needed).
+  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
+  return "http://localhost:3000";
+}
+
 /** Server Components: call Express `GET /api/auth/me` via Next (rewrite) or direct API URL. */
 export async function getAuthMe(): Promise<UserPublic | null> {
   const jar = await cookies();
@@ -40,25 +48,22 @@ export async function getAuthMe(): Promise<UserPublic | null> {
     .map((c) => `${c.name}=${c.value}`)
     .join("; ");
 
-  const origin =
-    process.env.WEB_ORIGIN ??
-    process.env.NEXT_PUBLIC_APP_URL ??
-    "http://localhost:3000";
+  try {
+    const res = await fetch(`${appOrigin()}/api/auth/me`, {
+      headers: cookieHeader ? { cookie: cookieHeader } : {},
+      cache: "no-store",
+    });
 
-  const res = await fetch(`${origin}/api/auth/me`, {
-    headers: cookieHeader ? { cookie: cookieHeader } : {},
-    cache: "no-store",
-  });
+    if (res.status === 401 || !res.ok) {
+      return null;
+    }
 
-  if (res.status === 401) {
+    const body = (await res.json()) as AuthUserResponse;
+    return body.user;
+  } catch {
+    // No API / proxy yet (e.g. FE-only Vercel deploy) — treat as logged out.
     return null;
   }
-  if (!res.ok) {
-    return null;
-  }
-
-  const body = (await res.json()) as AuthUserResponse;
-  return body.user;
 }
 
 export type UnauthorizedError = Error & { status: 401 };
