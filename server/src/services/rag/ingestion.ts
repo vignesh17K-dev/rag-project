@@ -1,22 +1,84 @@
 import { Document } from "@langchain/core/documents";
 import { PineconeStore } from "@langchain/pinecone";
 import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
+import { parse as parseCsv } from "csv-parse/sync";
+import mammoth from "mammoth";
 import type { AppConfig } from "../../config.js";
+import type { DocumentType } from "../../lib/documentFiles.js";
 import { createEmbeddings, getPineconeIndex } from "./createStore.js";
 
-async function loadDocumentsFromBuffer(
+/* load text documents */
+function loadUtf8Text(
   buffer: Buffer,
-  documentType: "pdf" | "txt",
+  metadata: Record<string, string>,
+  emptyMessage: string
+): Document[] {
+  const text = buffer.toString("utf8").trim();
+  if (!text) {
+    throw new Error(emptyMessage);
+  }
+  return [new Document({ pageContent: text, metadata })];
+}
+
+/* load CSV documents */
+function loadCsvDocuments(
+  buffer: Buffer,
   metadata: Record<string, string>
-): Promise<Document[]> {
-  if (documentType === "txt") {
-    const text = buffer.toString("utf8").trim();
-    if (!text) {
-      throw new Error("The text file is empty.");
-    }
-    return [new Document({ pageContent: text, metadata })];
+): Document[] {
+  const raw = buffer.toString("utf8").trim();
+  if (!raw) {
+    throw new Error("The CSV file is empty.");
   }
 
+  try {
+    const records = parseCsv(raw, {
+      columns: true,
+      relax_column_count: true,
+      skip_empty_lines: true,
+      trim: true,
+    }) as Record<string, string>[];
+
+    if (!Array.isArray(records) || records.length === 0) {
+      return loadUtf8Text(buffer, metadata, "The CSV file is empty.");
+    }
+
+    const text = records
+      .map((row) =>
+        Object.entries(row)
+          .map(([key, value]) => `${key}: ${value}`)
+          .join("\n")
+      )
+      .join("\n\n---\n\n")
+      .trim();
+
+    if (!text) {
+      return loadUtf8Text(buffer, metadata, "The CSV file is empty.");
+    }
+
+    return [new Document({ pageContent: text, metadata })];
+  } catch {
+    return loadUtf8Text(buffer, metadata, "The CSV file is empty.");
+  }
+}
+
+/* load DOCX documents */
+async function loadDocxDocuments(
+  buffer: Buffer,
+  metadata: Record<string, string>
+): Promise<Document[]> {
+  const result = await mammoth.extractRawText({ buffer });
+  const text = result.value.trim();
+  if (!text) {
+    throw new Error("No readable text could be extracted from this DOCX.");
+  }
+  return [new Document({ pageContent: text, metadata })];
+}
+
+/* load PDF documents */
+async function loadPdfDocuments(
+  buffer: Buffer,
+  metadata: Record<string, string>
+): Promise<Document[]> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const pdf = await pdfjs.getDocument({
     data: new Uint8Array(buffer),
@@ -55,12 +117,37 @@ async function loadDocumentsFromBuffer(
   return docs;
 }
 
-/**
- * Split → embed → store in Pinecone .
- */
+// extracts text from an uploaded file and converts it into LangChain Document objects.
+async function loadDocumentsFromBuffer(
+  buffer: Buffer,
+  documentType: DocumentType,
+  metadata: Record<string, string>
+): Promise<Document[]> {
+  if (documentType === "txt" || documentType === "md") {
+    return loadUtf8Text(
+      buffer,
+      metadata,
+      documentType === "md"
+        ? "The markdown file is empty."
+        : "The text file is empty."
+    );
+  }
+
+  if (documentType === "csv") {
+    return loadCsvDocuments(buffer, metadata);
+  }
+
+  if (documentType === "docx") {
+    return loadDocxDocuments(buffer, metadata);
+  }
+
+  return loadPdfDocuments(buffer, metadata);
+}
+
+/* Split -> embed -> store in Pinecone */
 export async function ingestDocument(args: {
   buffer: Buffer;
-  documentType: "pdf" | "txt";
+  documentType: DocumentType;
   ownerId: string;
   documentId: string;
   documentName: string;

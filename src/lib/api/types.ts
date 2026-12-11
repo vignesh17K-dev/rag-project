@@ -14,7 +14,7 @@ export type DocumentError = {
 export type Document = {
   id: string;
   name: string;
-  document_type: "pdf" | "txt";
+  document_type: "pdf" | "txt" | "md" | "csv" | "docx";
   mime_type: string;
   size: number;
   status: DocumentStatus;

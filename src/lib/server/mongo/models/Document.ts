@@ -18,7 +18,11 @@ const documentSchema = new Schema(
       index: true,
     },
     name: { type: String, required: true },
-    document_type: { type: String, enum: ["pdf", "txt"], required: true },
+    document_type: {
+      type: String,
+      enum: ["pdf", "txt", "md", "csv", "docx"],
+      required: true,
+    },
     mime_type: { type: String, required: true },
     size: { type: Number, required: true, min: 0 },
     status: {

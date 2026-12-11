@@ -53,8 +53,14 @@ export function UploadModal({
   function validate(next: File): string | null {
     const name = next.name.toLowerCase();
     if (next.size > MAX_BYTES) return `${next.name}: must be 10 MB or smaller.`;
-    if (!name.endsWith(".pdf") && !name.endsWith(".txt")) {
-      return `${next.name}: only PDF and TXT are supported.`;
+    if (
+      !name.endsWith(".pdf") &&
+      !name.endsWith(".txt") &&
+      !name.endsWith(".md") &&
+      !name.endsWith(".csv") &&
+      !name.endsWith(".docx")
+    ) {
+      return `${next.name}: only PDF, TXT, MD, CSV, and DOCX are supported.`;
     }
     return null;
   }
@@ -92,7 +98,7 @@ export function UploadModal({
 
   async function submit() {
     if (files.length === 0) {
-      setError("Choose at least one PDF or TXT file.");
+      setError("Choose at least one PDF, TXT, MD, CSV, or DOCX file.");
       return;
     }
     setLoading(true);
@@ -137,7 +143,11 @@ export function UploadModal({
       >
         <IconUpload className="mb-2 h-8 w-8 text-primary" stroke={1.5} />
         <p className="text-sm text-foreground">
-          Drag and drop {multiple ? "PDF or TXT files" : "a PDF or TXT file"} here
+          Drag and drop{" "}
+          {multiple
+            ? "PDF, TXT, MD, CSV, or DOCX files"
+            : "a PDF, TXT, MD, CSV, or DOCX file"}{" "}
+          here
         </p>
         <p className="mt-1 text-xs text-muted">or click to choose a file</p>
         <p className="mt-2 text-xs text-muted">Max size 10 MB per file</p>
@@ -145,7 +155,7 @@ export function UploadModal({
       <input
         ref={inputRef}
         type="file"
-        accept=".pdf,.txt,application/pdf,text/plain"
+        accept=".pdf,.txt,.md,.csv,.docx,application/pdf,text/plain,text/markdown,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         className="hidden"
         multiple={multiple}
         onChange={(e) => {

@@ -4,7 +4,7 @@ import type { DocumentType } from "../lib/documentFiles.js";
 import { ApiError } from "../middleware/errors.js";
 
 function extensionForType(documentType: DocumentType): string {
-  return documentType === "pdf" ? "pdf" : "txt";
+  return documentType;
 }
 
 export function buildStoragePath(

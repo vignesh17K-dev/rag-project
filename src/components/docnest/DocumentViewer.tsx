@@ -7,13 +7,14 @@ import { IconArrowLeft } from "@tabler/icons-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+const TEXT_PREVIEW_TYPES = new Set(["txt", "md", "csv"]);
+
 export function DocumentViewer({ documentId }: { documentId: string }) {
   const [doc, setDoc] = useState<Document | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [textPreview, setTextPreview] = useState<string | null>(null);
 
   const fileUrl = documentsApi.fileUrl(documentId);
-  debugger;
 
   useEffect(() => {
     let active = true;
@@ -22,7 +23,7 @@ export function DocumentViewer({ documentId }: { documentId: string }) {
         const res = await documentsApi.get_document_details(documentId);
         if (!active) return;
         setDoc(res.document);
-        if (res.document.document_type === "txt") {
+        if (TEXT_PREVIEW_TYPES.has(res.document.document_type)) {
           setTextPreview(await documentsApi.fetchFileText(documentId));
         }
       } catch (e) {
@@ -83,6 +84,19 @@ export function DocumentViewer({ documentId }: { documentId: string }) {
           src={fileUrl}
           className="min-h-[calc(100vh-8rem)] w-full flex-1 border-0 bg-bubble-assistant"
         />
+      ) : doc.document_type === "docx" ? (
+        <p className="px-6 py-8 text-sm text-muted lg:px-10">
+          DOCX preview is not available in the browser. Use{" "}
+          <a
+            href={fileUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-primary hover:underline"
+          >
+            Open in new tab
+          </a>{" "}
+          to download the file.
+        </p>
       ) : (
         <pre className="m-6 max-h-[calc(100vh-8rem)] overflow-auto rounded-xl border border-sidebar-border bg-card p-4 text-sm leading-relaxed whitespace-pre-wrap lg:mx-10">
           {textPreview ?? "Loading text…"}

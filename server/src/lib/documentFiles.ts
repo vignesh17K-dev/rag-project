@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { ApiError } from "../middleware/errors.js";
 
-export type DocumentType = "pdf" | "txt";
+export type DocumentType = "pdf" | "txt" | "md" | "csv" | "docx";
 
 export type ParsedUpload = {
   buffer: Buffer;
@@ -13,10 +13,23 @@ export type ParsedUpload = {
 
 const PDF_MIME = "application/pdf";
 const TXT_MIME = "text/plain";
+const MD_MIME = "text/markdown";
+const CSV_MIME = "text/csv";
+const DOCX_MIME =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+const SUPPORTED_MESSAGE =
+  "Only PDF, TXT, MD, CSV, and DOCX files are supported.";
 
 function basenameSafe(filename: string): string {
   const base = filename.replace(/^.*[\\/]/, "").trim();
   return base || "document";
+}
+
+function assertNoNullBytes(buf: Buffer): void {
+  if (buf.includes(0)) {
+    throw new ApiError(415, "UNSUPPORTED_FILE_TYPE", SUPPORTED_MESSAGE);
+  }
 }
 
 export function parseAndValidateUpload(
@@ -57,13 +70,7 @@ export function parseAndValidateUpload(
   }
 
   if (ext === "txt" || file.mimetype === TXT_MIME) {
-    if (buf.includes(0)) {
-      throw new ApiError(
-        415,
-        "UNSUPPORTED_FILE_TYPE",
-        "Only PDF and TXT files are supported."
-      );
-    }
+    assertNoNullBytes(buf);
     return {
       buffer: buf,
       originalName,
@@ -73,9 +80,37 @@ export function parseAndValidateUpload(
     };
   }
 
-  throw new ApiError(
-    415,
-    "UNSUPPORTED_FILE_TYPE",
-    "Only PDF and TXT files are supported."
-  );
+  if (ext === "md" || file.mimetype === MD_MIME) {
+    assertNoNullBytes(buf);
+    return {
+      buffer: buf,
+      originalName,
+      documentType: "md",
+      mimeType: MD_MIME,
+      size: file.size,
+    };
+  }
+
+  if (ext === "csv" || file.mimetype === CSV_MIME) {
+    assertNoNullBytes(buf);
+    return {
+      buffer: buf,
+      originalName,
+      documentType: "csv",
+      mimeType: CSV_MIME,
+      size: file.size,
+    };
+  }
+
+  if (ext === "docx" || file.mimetype === DOCX_MIME) {
+    return {
+      buffer: buf,
+      originalName,
+      documentType: "docx",
+      mimeType: DOCX_MIME,
+      size: file.size,
+    };
+  }
+
+  throw new ApiError(415, "UNSUPPORTED_FILE_TYPE", SUPPORTED_MESSAGE);
 }
