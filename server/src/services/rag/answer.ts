@@ -2,8 +2,11 @@ import {
   AIMessage,
   type BaseMessage,
   HumanMessage,
-  SystemMessage,
 } from "@langchain/core/messages";
+import {
+  ChatPromptTemplate,
+  MessagesPlaceholder,
+} from "@langchain/core/prompts";
 import { ChatOllama } from "@langchain/ollama";
 import type { AppConfig } from "../../config.js";
 import { retrieve, type RetrievedChunk } from "./retrieve.js";
@@ -58,13 +61,21 @@ const ACK_WORDS = new Set([
   "much",
 ]);
 
-const SYSTEM_PROMPT = [
-  "You are DocNest, a helpful assistant that answers questions using the provided document context and prior conversation.",
-  "Prefer the document context for factual claims. If the context does not contain enough information, say you do not know based on the selected documents.",
-  "Be concise and clear. Do not invent facts that are not in the context.",
-  "Answer only the latest user question. Do not repeat or restate your previous reply unless the user asks you to.",
-  "If the user only acknowledges (e.g. thanks, okay) without a new question, reply briefly and do not re-answer earlier questions.",
-].join(" ");
+const promptTemplate = ChatPromptTemplate.fromMessages([
+  [
+    "system",
+    `You are a documentation assistant.
+Answer questions based on the following context.
+If the context does not contain enough information, say you do not know based on the selected documents.
+Do not invent facts that are not in the context.
+Give thorough, well-structured answers when the context supports it.
+
+Context:
+{context}`,
+  ],
+  new MessagesPlaceholder("chat_history"),
+  ["human", "{question}"],
+]);
 
 export function isConversationalAck(question: string): boolean {
   const normalized = question.trim().toLowerCase().replace(/[.!,?]+/g, " ").replace(/\s+/g, " ").trim();
@@ -119,39 +130,32 @@ function messageContentToText(content: unknown): string {
   return content == null ? "" : String(content);
 }
 
-function buildLlmMessages(args: {
+function historyToMessages(history: ChatHistoryTurn[]): BaseMessage[] {
+  return history.map((turn) =>
+    turn.role === "user"
+      ? new HumanMessage(turn.content)
+      : new AIMessage(turn.content)
+  );
+}
+
+async function buildLlmMessages(args: {
   question: string;
-  context: string | null;
+  context: string;
   history: ChatHistoryTurn[];
-}): BaseMessage[] {
-  const messages: BaseMessage[] = [new SystemMessage(SYSTEM_PROMPT)];
-
-  for (const turn of args.history) {
-    if (turn.role === "user") {
-      messages.push(new HumanMessage(turn.content));
-    } else {
-      messages.push(new AIMessage(turn.content));
-    }
-  }
-
-  if (args.context) {
-    messages.push(
-      new HumanMessage(
-        `Context:\n${args.context}\n\nQuestion: ${args.question}\n\nAnswer:`
-      )
-    );
-  } else {
-    messages.push(new HumanMessage(`Question: ${args.question}\n\nAnswer:`));
-  }
-
-  return messages;
+}): Promise<BaseMessage[]> {
+  return promptTemplate.formatMessages({
+    context: args.context,
+    chat_history: historyToMessages(args.history),
+    question: args.question,
+  });
 }
 
 function createChatModel(config: AppConfig) {
   return new ChatOllama({
     model: config.OLLAMA_CHAT_MODEL,
     baseUrl: config.OLLAMA_BASE_URL,
-    temperature: 0.2,
+    temperature: 0,
+    numPredict: config.OLLAMA_NUM_PREDICT,
   });
 }
 
@@ -180,7 +184,7 @@ async function prepareAnswer(args: {
   }
 
   const context = buildContextBlock(chunks);
-  const messages = buildLlmMessages({
+  const messages = await buildLlmMessages({
     question: args.question,
     context,
     history,

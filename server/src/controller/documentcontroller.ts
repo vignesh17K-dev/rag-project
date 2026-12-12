@@ -285,11 +285,10 @@ export function createDocumentController(
           config,
           beforeIngest: async () => {
             const index = await getPineconeIndex(config);
+            // Pinecone SDK v5: pass the filter object directly (not { filter: ... })
             await index.deleteMany({
-              filter: {
-                owner_id: { $eq: userId },
-                document_id: { $eq: documentId },
-              },
+              owner_id: { $eq: userId },
+              document_id: { $eq: documentId },
             });
           },
         });
@@ -342,11 +341,10 @@ export function createDocumentController(
 
       try {
         const index = await getPineconeIndex(config);
+        // Pinecone SDK v5: pass the filter object directly (not { filter: ... })
         await index.deleteMany({
-          filter: {
-            owner_id: { $eq: userId },
-            document_id: { $eq: documentId },
-          },
+          owner_id: { $eq: userId },
+          document_id: { $eq: documentId },
         });
       } catch (err) {
         console.error("Pinecone delete failed:", err);
